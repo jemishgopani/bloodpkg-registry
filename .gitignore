@@ -13,6 +13,8 @@ coverage.txt
 # Node / Next.js
 node_modules/
 apps/web/.next/
+apps/web/.open-next/
+apps/web/.wrangler/
 apps/web/out/
 apps/web/next-env.d.ts
 *.tsbuildinfo
