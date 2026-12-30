@@ -42,11 +42,13 @@ export const metadata: Metadata = {
     url: "/",
     siteName: SITE_NAME,
     type: "website",
+    images: [{ url: "/og", width: 1200, height: 630, alt: DEFAULT_TITLE }],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
+    images: ["/og"],
   },
 };
 

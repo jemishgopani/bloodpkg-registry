@@ -14,7 +14,7 @@ import {
   packageHref,
   safeExternalHref,
 } from "@/lib/api";
-import { buildCapsSummaryText, buildPageMetadata, truncateDescription } from "@/lib/seo";
+import { buildCapsSummaryText, buildPageMetadata, serializeJsonLd, SITE_URL, truncateDescription } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -42,11 +42,18 @@ export async function generateMetadata({
       ? `${cleanDesc} (${pkg.canonical_coord}). ${capsSummary}`
       : `${pkg.manifest_name} (${pkg.canonical_coord}) Blood package. ${capsSummary}`,
   );
+  const ogParams = new URLSearchParams({
+    host: pkg.source_host,
+    owner: pkg.owner,
+    repo: pkg.repo,
+  });
+  if (pkg.subpath) ogParams.set("subpath", pkg.subpath);
   return buildPageMetadata({
     title: `${pkg.manifest_name} — Blood package · bloodpkg`,
     description,
     path: packageHref(pkg),
     type: "article",
+    imagePath: `/og?${ogParams.toString()}`,
   });
 }
 
@@ -74,6 +81,30 @@ export default async function PackageDetailPage({
       : `${pkg.repo_url}/tree/${pkg.latest_sha || pkg.default_branch}`,
   );
   const homeHref = safeExternalHref(pkg.homepage_url);
+  const canonicalUrl = `${SITE_URL}${packageHref(pkg)}`;
+  const jsonLd: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    name: pkg.manifest_name,
+    alternateName: pkg.canonical_coord,
+    description: pkg.description
+      ? pkg.description.replace(/`([^`]+)`/g, "$1")
+      : `${pkg.manifest_name} (${pkg.canonical_coord}) Blood package.`,
+    url: canonicalUrl,
+    codeRepository: pkg.repo_url,
+    programmingLanguage: "Blood",
+    isAccessibleForFree: true,
+    keywords: [
+      "Blood",
+      "package.blood",
+      pkg.is_official ? "official" : "community",
+      pkg.latest_has_ffi ? "native-ffi" : "no-ffi",
+      ...pkg.latest_caps.map((c) => `.${c}`),
+    ].join(", "),
+  };
+  if (pkg.license_spdx) jsonLd.license = pkg.license_spdx;
+  if (pkg.latest_ref) jsonLd.version = pkg.latest_ref;
+  if (pkg.last_commit_at) jsonLd.dateModified = pkg.last_commit_at;
   const capsSummaryText = buildCapsSummaryText(pkg.latest_caps_mode, pkg.latest_caps, pkg.latest_has_ffi);
   const relatedFilterHref = pkg.latest_has_ffi
     ? "/packages?ffi=true"
@@ -96,6 +127,10 @@ export default async function PackageDetailPage({
 
   return (
     <div style={{ paddingBlockStart: "2rem" }}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
       <nav aria-label="Breadcrumb" className="small dim" style={{ marginBlockEnd: "1.65rem" }}>
         <Link href="/packages" className="muted">packages</Link>
         <span style={{ marginInline: "0.45rem" }}>/</span>

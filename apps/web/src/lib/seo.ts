@@ -13,11 +13,13 @@ export function buildPageMetadata({
   description,
   path,
   type = "website",
+  imagePath = "/og",
 }: {
   title: string;
   description: string;
   path: string;
   type?: "website" | "article";
+  imagePath?: string;
 }): Metadata {
   return {
     title: { absolute: title },
@@ -31,13 +33,26 @@ export function buildPageMetadata({
       url: path,
       siteName: SITE_NAME,
       type,
+      images: [
+        {
+          url: imagePath,
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
     },
     twitter: {
-      card: "summary",
+      card: "summary_large_image",
       title,
       description,
+      images: [imagePath],
     },
   };
+}
+
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
 export function buildCapsSummaryText(
