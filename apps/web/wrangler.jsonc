@@ -10,6 +10,7 @@
   },
   "vars": {
     "BLOODPKG_API_URL": "https://api.bloodpkg.com",
-    "NEXT_PUBLIC_SITE_URL": "https://bloodpkg.com"
+    "NEXT_PUBLIC_SITE_URL": "https://bloodpkg.com",
+    "NEXT_PUBLIC_GTM_ID": "GTM-T4RC2L6Q"
   }
 }
