@@ -56,7 +56,9 @@ export function SubmissionsClient({ initialItems }: { initialItems: AdminSubmiss
         text:
           action === "approve"
             ? `approved ${sub.canonical_coord} — queued for crawling.`
-            : `rejected ${sub.canonical_coord}.`,
+            : data?.email_sent
+              ? `rejected ${sub.canonical_coord} — decision email sent.`
+              : `rejected ${sub.canonical_coord}.`,
       });
       setRejectTarget(null);
       await loadStatus(statusFilter);

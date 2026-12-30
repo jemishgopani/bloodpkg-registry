@@ -125,7 +125,7 @@ func main() {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
 		if cfg.WorkerEnabled {
-			runner := jobs.NewRunner(st, prov, logger, "api-embedded")
+			runner := jobs.NewRunner(st, prov, logger, "api-embedded").WithMailer(mailClient, cfg.PublicBaseURL)
 			go runner.Start(ctx, cfg.WorkerPollEvery)
 		}
 

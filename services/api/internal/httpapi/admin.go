@@ -368,7 +368,28 @@ func (s *Server) handleAdminRejectSubmission(w http.ResponseWriter, r *http.Requ
 		"coord": sub.CanonicalCoord,
 		"note":  note,
 	})
-	writeJSON(w, http.StatusOK, "no-store", map[string]string{"status": "rejected", "id": sub.ID})
+	emailSent := false
+	if strings.TrimSpace(sub.SubmitterEmail) != "" && s.mailer.Enabled() {
+		emailCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		emailID, sendErr := s.mailer.SendSubmissionDecision(emailCtx, mailer.SubmissionDecision{
+			To:             sub.SubmitterEmail,
+			SubmissionID:   sub.ID,
+			CanonicalCoord: sub.CanonicalCoord,
+			RepoURL:        sub.RepoURL,
+			Subpath:        sub.Subpath,
+			Decision:       "rejected",
+			Note:           note,
+			PublicBaseURL:  s.cfg.PublicBaseURL,
+		})
+		cancel()
+		if sendErr != nil {
+			s.logger.Warn("submission rejection email failed", "submission_id", sub.ID, "err", sendErr)
+		} else {
+			emailSent = true
+			s.logger.Info("submission rejection email sent", "submission_id", sub.ID, "email_id", emailID)
+		}
+	}
+	writeJSON(w, http.StatusOK, "no-store", map[string]any{"status": "rejected", "id": sub.ID, "email_sent": emailSent})
 }
 
 func (s *Server) handleAdminListPackages(w http.ResponseWriter, r *http.Request) {

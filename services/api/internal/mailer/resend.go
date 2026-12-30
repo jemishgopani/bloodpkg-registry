@@ -23,6 +23,18 @@ type SubmissionConfirmation struct {
 	PublicBaseURL  string
 }
 
+type SubmissionDecision struct {
+	To             string
+	SubmissionID   string
+	CanonicalCoord string
+	RepoURL        string
+	Subpath        string
+	Decision       string // "indexed" | "rejected"
+	PackageURL     string
+	Note           string
+	PublicBaseURL  string
+}
+
 type ReportAlert struct {
 	ReportID       string
 	CanonicalCoord string
@@ -36,6 +48,7 @@ type ReportAlert struct {
 type Mailer interface {
 	Enabled() bool
 	SendSubmissionConfirmation(ctx context.Context, msg SubmissionConfirmation) (string, error)
+	SendSubmissionDecision(ctx context.Context, msg SubmissionDecision) (string, error)
 	SendAdminLoginCode(ctx context.Context, to, code, publicBaseURL string) (string, error)
 	SendReportAlert(ctx context.Context, to []string, msg ReportAlert) (string, error)
 }
@@ -76,6 +89,10 @@ type NoopMailer struct{}
 func (NoopMailer) Enabled() bool { return false }
 
 func (NoopMailer) SendSubmissionConfirmation(context.Context, SubmissionConfirmation) (string, error) {
+	return "", nil
+}
+
+func (NoopMailer) SendSubmissionDecision(context.Context, SubmissionDecision) (string, error) {
 	return "", nil
 }
 
@@ -148,6 +165,130 @@ func (m *ResendMailer) SendAdminLoginCode(ctx context.Context, to, code, publicB
 		return "", fmt.Errorf("resend send failed: %w", err)
 	}
 	return sent.Id, nil
+}
+
+func (m *ResendMailer) SendSubmissionDecision(ctx context.Context, msg SubmissionDecision) (string, error) {
+	to, err := ValidateEmail(msg.To)
+	if err != nil || to == "" {
+		return "", errors.New("valid recipient email is required")
+	}
+	subject, htmlBody, textBody := RenderSubmissionDecision(msg)
+	params := &resend.SendEmailRequest{
+		From:    m.from,
+		To:      []string{to},
+		Subject: subject,
+		Html:    htmlBody,
+		Text:    textBody,
+	}
+	sent, err := m.client.Emails.SendWithContext(ctx, params)
+	if err != nil {
+		return "", fmt.Errorf("resend send failed: %w", err)
+	}
+	return sent.Id, nil
+}
+
+func RenderSubmissionDecision(msg SubmissionDecision) (subject, htmlBody, textBody string) {
+	base := safeAbsoluteHTTPURL(msg.PublicBaseURL)
+	if base == "" {
+		base = "https://bloodpkg.com"
+	}
+	base = strings.TrimRight(base, "/")
+	docsURL := base + "/docs"
+
+	isIndexed := strings.EqualFold(msg.Decision, "indexed")
+	heading := "Submission not indexed"
+	ctaLabel := "Read Indexing Docs &rarr;"
+	ctaURL := docsURL
+	statusColor := "#e6b46b"
+	lead := "Your submission was reviewed and was not added to the public index at this time."
+	subject = fmt.Sprintf("bloodpkg.com: update on %s", msg.CanonicalCoord)
+
+	if isIndexed {
+		heading = "Package indexed on bloodpkg"
+		ctaLabel = "View Package &rarr;"
+		if safePkg := safeAbsoluteHTTPURL(msg.PackageURL); safePkg != "" {
+			ctaURL = safePkg
+		} else {
+			ctaURL = base + "/packages"
+		}
+		statusColor = "#8dd38f"
+		lead = "Your submission passed review and has been indexed. Inspect the parsed manifest, declared caps, native ffi status, and SHA-pinned install command on bloodpkg.com."
+		subject = fmt.Sprintf("bloodpkg.com: %s is now indexed", msg.CanonicalCoord)
+	}
+
+	note := strings.TrimSpace(msg.Note)
+	noteBlockHTML := ""
+	noteBlockText := ""
+	if note != "" {
+		noteBlockHTML = fmt.Sprintf(`<div style="margin:16px 0 0;padding:12px;background:#090909;border:1px solid #2a2826;border-left:2px solid %s;color:#d6d2cb;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word;">%s</div>`, statusColor, html.EscapeString(note))
+		noteBlockText = fmt.Sprintf("\nNote:\n%s\n", note)
+	}
+
+	escCoord := html.EscapeString(msg.CanonicalCoord)
+	escID := html.EscapeString(msg.SubmissionID)
+	escBase := html.EscapeString(base)
+	escCTA := html.EscapeString(ctaURL)
+	escDocs := html.EscapeString(docsURL)
+	preheader := html.EscapeString(fmt.Sprintf("%s — %s", heading, msg.CanonicalCoord))
+
+	htmlBody = fmt.Sprintf(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>%s — bloodpkg.com</title>
+</head>
+<body style="margin:0;padding:0;background-color:#090909;color:#eceae6;">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">%s</div>
+  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;background-color:#090909;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%%;max-width:480px;background-color:#11100f;border:1px solid #2e2c2a;border-top:2px solid #ff4258;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">
+          <tr>
+            <td style="padding:24px;">
+              <a href="%s" target="_blank" rel="noopener noreferrer" style="color:#ff4258;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;">BLOODPKG</a>
+              <span style="color:#615e59;font-size:11px;letter-spacing:0.06em;">&nbsp;/ review</span>
+              <h1 style="margin:16px 0 10px;color:#ffffff;font-size:20px;line-height:1.3;font-weight:700;">%s</h1>
+              <p style="margin:0 0 16px;color:#b3afa8;font-size:13px;line-height:1.65;">%s</p>
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;border-collapse:collapse;border-top:1px solid #2a2826;">
+                <tr>
+                  <td style="padding:10px 12px 10px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Coordinate</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #22201e;color:#e6d2a2;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 12px 10px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Status</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #22201e;color:%s;font-size:12px;font-weight:700;text-transform:uppercase;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 12px 10px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Submission ID</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+              </table>%s
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:22px;">
+                <tr>
+                  <td align="center" bgcolor="#ff4258" style="background-color:#ff4258;">
+                    <a href="%s" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;color:#090909;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;line-height:1;">%s</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:20px 0 0;padding-top:14px;border-top:1px solid #22201e;color:#706d67;font-size:11px;line-height:1.6;">
+                Experimental unofficial package index for anomalyco/blood. &middot; <a href="%s" target="_blank" rel="noopener noreferrer" style="color:#8c8882;text-decoration:underline;">Docs</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`, html.EscapeString(heading), preheader, escBase, html.EscapeString(heading), html.EscapeString(lead), escCoord, statusColor, html.EscapeString(msg.Decision), escID, noteBlockHTML, escCTA, ctaLabel, escDocs)
+
+	textBody = fmt.Sprintf(
+		"BLOODPKG / review\n%s\n\n%s\n\nCoordinate:    %s\nStatus:        %s\nSubmission ID: %s\n%s\nLink:          %s\nDocs:          %s\n",
+		heading, lead, msg.CanonicalCoord, msg.Decision, msg.SubmissionID, noteBlockText, ctaURL, docsURL,
+	)
+	return subject, htmlBody, textBody
 }
 
 func (m *ResendMailer) SendReportAlert(ctx context.Context, to []string, msg ReportAlert) (string, error) {
