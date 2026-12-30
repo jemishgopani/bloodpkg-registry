@@ -1,83 +1,103 @@
-# bloodpkg.com — Blood Package Registry (Phase 1 MVP)
+# bloodpkg
 
-An open-source, unofficial community discovery registry and manifest/capability inspector for the [Blood](https://github.com/anomalyco/blood) programming language.
+Unofficial community package index for the [Blood](https://github.com/anomalyco/blood) programming language.
 
-> **Experimental Status:** Blood is pre-alpha and subject to breaking changes. Packages indexed here are **automatically crawled from public Git repositories**. Always review source code, capabilities (`caps`), and native `ffi` blocks before use.
+**[bloodpkg.com](https://bloodpkg.com)**
 
-## What Makes `bloodpkg.com` Different
+[![License: MIT](https://img.shields.io/badge/license-MIT-ff4258.svg)](LICENSE)
+[![Status: Experimental](https://img.shields.io/badge/status-experimental%20%2F%20phase%201-ff4258.svg)](https://bloodpkg.com/docs)
 
-Rather than duplicating general project lists (`blood.so`, `hol.org` / `awesome-blood`), `bloodpkg.com` focuses on **registry-native trust and manifest intelligence**:
+> **Experimental:** Blood is pre-alpha and subject to breaking changes. Packages listed on bloodpkg.com are automatically indexed from public Git repositories. Always inspect source code, declared `caps`, and native `ffi` blocks before use.
 
-- **Canonical Git coordinate identity** (`github:owner/repo` and `github:owner/repo//subpath`) so colliding `package.blood` names never overwrite each other.
-- **Tri-state `caps` semantics** grounded in upstream `anomalyco/blood` rules (`explicit_list`, `empty_restricted`, `omitted_all_local_none_fetched`, `parse_failed`) — separating runtime `caps` from `test_caps`.
-- **Native `ffi` inspection** — highlights packages that declare `caps: []` yet compile C/Objective-C sources or link system frameworks/libraries (e.g., `pkg/ui`).
-- **Tag-mutation detection & SHA pinning** — resolves Git tags to 40-character commit SHAs, logs force-pushed/moved tags, and offers SHA-pinned `blood pkg add` commands.
-- **Capability & dependency diffs** — compare two versions side-by-side to catch permission escalations.
-- **Agent- & CLI-ready API** — versioned `/v1` REST API (OpenAPI 3.1), `/v1/index.json`, and `/llms.txt`.
+## Overview
 
-## Repository Layout
+Blood does not currently ship a central third-party package registry; packages are installed from Git repositories via `blood pkg add`. **bloodpkg** provides a minimal, transparent discovery index focused on manifest-level metadata and provenance so developers can evaluate packages before installing them.
+
+This is an independent community project and is not affiliated with or endorsed by Anomaly (`anomalyco/blood`).
+
+## Key Features
+
+- **Canonical Git coordinates:** Indexes packages by `github:owner/repo` (or `github:owner/repo//subpath`) to avoid name collisions across repositories and support monorepos.
+- **`package.blood` parsing:** Extracts manifest metadata, runtime `caps`, `test_caps`, dependencies, grants, and `///` doc warnings while retaining the raw manifest.
+- **Tri-state capability reporting:** Distinguishes `caps: []` (no direct Blood host capabilities) from omitted `caps` (allows all locally, none when fetched).
+- **Native FFI visibility:** Flags `ffi: .Some { ... }` blocks (including packages declaring `caps: []` alongside native C/Obj-C/Win32 sources).
+- **Commit SHA provenance:** Resolves Git tags to 40-character commit SHAs, logs moved tags, and provides copyable SHA-pinned `blood pkg add` commands.
+- **Search and filtering:** Filter by query, capability, `caps` mode, official vs. community origin, FFI usage, and recency.
+- **Community submissions:** Submit public GitHub repositories via the web UI or API, with optional email confirmation.
+- **Machine-readable API:** Versioned `/v1` JSON endpoints, `/v1/index.json`, and `/llms.txt`.
+
+## Current Status
+
+- **Phase 1 — Index only:** bloodpkg does **not** host package tarballs, execute third-party code, or replace Git-based installation.
+- **Blood is pre-alpha:** Manifest syntax and `blood pkg` behavior may change without notice. Raw manifests are preserved so entries can be reparsed as the format evolves.
+- **Security limitation:** No automated index can guarantee package safety. Trust signals are provided for transparency, not as a security audit.
+
+## How It Works
+
+1. Seeds first-party packages from `anomalyco/blood/pkg/*`, curated community lists, and user-submitted GitHub repositories.
+2. Resolves the latest Git tag (or default branch `HEAD`) to an exact 40-character commit SHA.
+3. Discovers and parses `package.blood` manifests without executing code, flagging omitted `caps`, native `ffi` blocks, doc warnings, and tag mutations.
+4. Stores metadata in PostgreSQL and exposes a read API and web UI at [bloodpkg.com](https://bloodpkg.com).
+
+## Links
+
+- **Website:** [https://bloodpkg.com](https://bloodpkg.com)
+- **Package Index:** [https://bloodpkg.com/packages](https://bloodpkg.com/packages)
+- **Documentation & API:** [https://bloodpkg.com/docs](https://bloodpkg.com/docs)
+- **Agent Index:** [https://bloodpkg.com/llms.txt](https://bloodpkg.com/llms.txt)
+- **Catalog Snapshot:** [https://bloodpkg.com/v1/index.json](https://bloodpkg.com/v1/index.json)
+- **Blood Language:** [https://github.com/anomalyco/blood](https://github.com/anomalyco/blood)
+
+## Submitting a Package
+
+Submit any public GitHub repository containing a `package.blood` file at **[bloodpkg.com/submit](https://bloodpkg.com/submit)**.
+
+Accepted formats:
+
+- `https://github.com/owner/repo`
+- `github:owner/repo`
+- `github:owner/repo//subpath` (for monorepos)
+
+Submissions are queued for indexing and rate-limited. Optionally provide an email address to receive a confirmation message (never exposed publicly).
+
+## Development & Local Setup
 
 ```text
-package-manager/
-├── services/api/          # Single Go binary: HTTP API + Postgres job worker + package.blood parser
-│   ├── cmd/bloodpkg/      # Subcommands: serve, migrate, seed, crawl, reparse, parse-file
-│   ├── internal/          # config, parser, source (GitHub), trust, db, jobs, httpapi
-│   └── testdata/          # Real package.blood / workspace.blood fixtures from anomalyco/blood
-├── apps/web/              # Next.js (App Router + TypeScript) frontend for bloodpkg.com
-├── docs/                  # ADR-001, OpenAPI 3.1 spec, TAKEDOWN.md
-├── .github/workflows/     # CI workflow
-└── docker-compose.yml     # Local PostgreSQL 16 + API + Web stack
+services/api/   Go API, background worker, and package.blood parser
+apps/web/       Next.js (App Router) frontend deployed on Cloudflare Workers
+docs/           ADR, OpenAPI 3.1 spec, and takedown policy
 ```
-
-## Quick Start
-
-### 1. Start PostgreSQL (recommended for local dev)
 
 ```bash
 cp .env.example .env
 docker compose up -d db
-```
 
-### 2. Migrate, seed, and run the Go API
-
-```bash
+# Backend (Go + PostgreSQL)
 cd services/api
-export DATABASE_URL="postgres://bloodpkg:bloodpkg_dev_password@localhost:5432/bloodpkg?sslmode=disable"
 go run ./cmd/bloodpkg migrate
-# Optional: set GITHUB_TOKEN for 5,000 req/hr instead of 60 req/hr
 go run ./cmd/bloodpkg seed --blood-limit 15
 go run ./cmd/bloodpkg serve
-```
 
-You can also inspect any local `package.blood` file without Postgres:
-
-```bash
-cd services/api
-go run ./cmd/bloodpkg parse-file testdata/ui_package.blood
-```
-
-### 3. Run the Next.js web frontend
-
-```bash
+# Frontend (Next.js)
 cd apps/web
 pnpm install
-BLOODPKG_API_URL=http://localhost:8080 NEXT_PUBLIC_API_URL=http://localhost:8080 pnpm dev
+pnpm dev
 ```
 
-Visit `http://localhost:3000`.
-
-### Full Docker Stack
-
-```bash
-docker compose up --build
-```
-
-## Verification
+Run checks:
 
 ```bash
 make test
 ```
 
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md) before submitting changes.
+
+- Parser updates should include a real manifest fixture in `services/api/testdata/`.
+- Schema changes belong in a new numbered SQL migration under `services/api/internal/db/migrations/`.
+- Keep API changes reflected in `docs/openapi.yaml`.
+
 ## License
 
-Licensed under the MIT License ([LICENSE](LICENSE)).
+Licensed under the [MIT License](LICENSE).
