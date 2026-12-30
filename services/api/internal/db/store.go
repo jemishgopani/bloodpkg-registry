@@ -27,6 +27,7 @@ type Store interface {
 	ListDependents(ctx context.Context, coord string) ([]model.DependentSummary, error)
 	GetStats(ctx context.Context) (model.Stats, error)
 	ListIndexEntries(ctx context.Context) ([]model.IndexEntry, error)
+	ListRecentTagMutations(ctx context.Context, limit int) ([]model.TagMutationFeedItem, error)
 	CreateSubmission(ctx context.Context, repoURL, coord, subpath, note, submitterEmail, submitterHash string) (model.Submission, error)
 	CreateReport(ctx context.Context, coord, versionRef, commitSHA, reason, details, reporterHash string) (model.Report, error)
 

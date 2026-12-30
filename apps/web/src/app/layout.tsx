@@ -36,6 +36,14 @@ export const metadata: Metadata = {
     template: "%s · bloodpkg",
   },
   description: DEFAULT_DESCRIPTION,
+  alternates: {
+    types: {
+      "application/atom+xml": [
+        { url: "/feed.xml", title: "bloodpkg — Recently updated Blood packages" },
+        { url: "/security/feed.xml", title: "bloodpkg — Tag mutation security feed" },
+      ],
+    },
+  },
   openGraph: {
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,

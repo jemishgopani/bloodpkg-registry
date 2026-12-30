@@ -105,6 +105,23 @@ func (f *fakeStore) GetStats(context.Context) (model.Stats, error) {
 func (f *fakeStore) ListIndexEntries(context.Context) ([]model.IndexEntry, error) {
 	return []model.IndexEntry{}, nil
 }
+func (f *fakeStore) ListRecentTagMutations(context.Context, int) ([]model.TagMutationFeedItem, error) {
+	return []model.TagMutationFeedItem{
+		{
+			ID:             "mut-1",
+			CanonicalCoord: "github:anomalyco/blood//pkg/ui",
+			SourceHost:     "github",
+			Owner:          "anomalyco",
+			Repo:           "blood",
+			Subpath:        "pkg/ui",
+			ManifestName:   "ui",
+			GitRef:         "v0.2.0",
+			PreviousSHA:    "1111111111111111111111111111111111111111",
+			NewSHA:         "2222222222222222222222222222222222222222",
+			DetectedAt:     time.Now().UTC(),
+		},
+	}, nil
+}
 func (f *fakeStore) CreateSubmission(_ context.Context, u, c, sub, note, email, _ string) (model.Submission, error) {
 	return model.Submission{ID: "sub-1", RepoURL: u, CanonicalCoord: c, Subpath: sub, Note: note, SubmitterEmail: email, Status: "queued"}, nil
 }
@@ -226,6 +243,13 @@ func TestAPIHealthSearchDetailDiffAndLLMsTxt(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/reports", rep))
 	if rec.Code != http.StatusCreated || fs.reports != 1 {
 		t.Fatalf("expected 201 and 1 report, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Public mutations feed returns moved tags
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/mutations?limit=10", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "mut-1") {
+		t.Fatalf("expected 200 and mut-1 from /v1/mutations, got %d body=%s", rec.Code, rec.Body.String())
 	}
 }
 

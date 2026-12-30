@@ -194,6 +194,20 @@ export interface IndexSnapshot {
   packages: IndexEntry[];
 }
 
+export interface MutationFeedItem {
+  id: string;
+  canonical_coord: string;
+  source_host: string;
+  owner: string;
+  repo: string;
+  subpath: string;
+  manifest_name: string;
+  git_ref: string;
+  previous_sha: string;
+  new_sha: string;
+  detected_at: string;
+}
+
 export function getServerAPIBase(): string {
   return (process.env.BLOODPKG_API_URL || process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 }
@@ -235,6 +249,14 @@ export async function fetchStats(): Promise<Stats | null> {
 
 export async function fetchIndexSnapshot(): Promise<IndexSnapshot | null> {
   return fetchJSON<IndexSnapshot>(`${getServerAPIBase()}/v1/index.json`, 3600);
+}
+
+export async function fetchRecentMutations(limit = 50): Promise<MutationFeedItem[]> {
+  const data = await fetchJSON<{ mutations: MutationFeedItem[] }>(
+    `${getServerAPIBase()}/v1/mutations?limit=${limit}`,
+    300,
+  );
+  return data?.mutations ?? [];
 }
 
 export async function fetchPackages(query: Record<string, string | undefined>): Promise<SearchResult | null> {

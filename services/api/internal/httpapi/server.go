@@ -85,6 +85,7 @@ func New(store db.Store, cfg config.Config, logger *slog.Logger, mailClient ...m
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/index.json", s.handleIndexJSON)
 		r.Get("/stats", s.handleStats)
+		r.Get("/mutations", s.handleListMutations)
 		r.Get("/packages", s.handleSearchPackages)
 		r.Get("/packages/{host}/{owner}/{repo}", s.handleGetPackage)
 		r.Get("/packages/{host}/{owner}/{repo}/versions", s.handleListVersions)
@@ -233,6 +234,19 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, "public, max-age=60, stale-while-revalidate=300", stats)
+}
+
+func (s *Server) handleListMutations(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	items, err := s.store.ListRecentTagMutations(r.Context(), limit)
+	if err != nil {
+		s.logger.Error("list mutations failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to load tag mutations")
+		return
+	}
+	writeJSON(w, http.StatusOK, "public, max-age=120, stale-while-revalidate=600", map[string]any{
+		"mutations": items,
+	})
 }
 
 func (s *Server) handleSearchPackages(w http.ResponseWriter, r *http.Request) {

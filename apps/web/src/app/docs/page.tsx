@@ -71,9 +71,12 @@ export default function DocsPage() {
         <div className="stack small mono">
           {/* Raw text/JSON API route handlers intentionally use native anchors rather than RSC navigation. */}
           <div><a href="/llms.txt" className="bp-text-link">GET /llms.txt ↗</a> <span className="dim">— agent-ready summary</span></div>
+          <div><a href="/feed.xml" className="bp-text-link">GET /feed.xml ↗</a> <span className="dim">— Atom feed (recently updated packages)</span></div>
+          <div><a href="/security/feed.xml" className="bp-text-link">GET /security/feed.xml ↗</a> <span className="dim">— Atom watchfeed (tag mutations)</span></div>
           <div><a href="/v1/index.json" className="bp-text-link">GET /v1/index.json ↗</a> <span className="dim">— compact catalog snapshot</span></div>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <div><a href="/v1/stats" className="bp-text-link">GET /v1/stats ↗</a></div>
+          <div className="muted">GET /v1/mutations?limit=</div>
           <div className="muted">GET /v1/packages?q=&amp;cap=&amp;caps_mode=&amp;official=&amp;ffi=&amp;sort=</div>
           <div className="muted">GET /v1/packages/github/&#123;owner&#125;/&#123;repo&#125;?subpath=</div>
           <div className="muted">GET /v1/packages/github/&#123;owner&#125;/&#123;repo&#125;/versions?subpath=</div>
