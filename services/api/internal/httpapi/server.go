@@ -412,8 +412,8 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	// Submissions await admin approval in /admin/submissions before crawling.
+	// Send confirmation with a bounded timeout so email_queued accurately reflects Resend acceptance.
 	if email != "" && s.mailer.Enabled() {
-		sub.EmailQueued = true
 		msg := mailer.SubmissionConfirmation{
 			To:             email,
 			SubmissionID:   sub.ID,
@@ -422,16 +422,15 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 			Subpath:        ref.Subpath,
 			PublicBaseURL:  s.cfg.PublicBaseURL,
 		}
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			emailID, sendErr := s.mailer.SendSubmissionConfirmation(ctx, msg)
-			if sendErr != nil {
-				s.logger.Warn("submission confirmation email failed", "submission_id", msg.SubmissionID, "err", sendErr)
-				return
-			}
+		emailCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		emailID, sendErr := s.mailer.SendSubmissionConfirmation(emailCtx, msg)
+		cancel()
+		if sendErr != nil {
+			s.logger.Warn("submission confirmation email failed", "submission_id", msg.SubmissionID, "err", sendErr)
+		} else {
+			sub.EmailQueued = true
 			s.logger.Info("submission confirmation email sent", "submission_id", msg.SubmissionID, "email_id", emailID)
-		}()
+		}
 	}
 	s.writeHits.Add(1)
 	writeJSON(w, http.StatusAccepted, "no-store", sub)

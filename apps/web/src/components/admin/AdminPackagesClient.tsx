@@ -120,7 +120,7 @@ export function AdminPackagesClient({
         </button>
       </form>
 
-      <div className="small dim">{total} packages total</div>
+      <div className="small dim">{total.toLocaleString()} {total === 1 ? "package" : "packages"} total</div>
 
       {feedback && (
         <div className={`note-line ${feedback.kind === "ok" ? "note-ok" : "note-high"} small`}>
@@ -132,8 +132,34 @@ export function AdminPackagesClient({
         <div className="dim small">loading packages...</div>
       ) : items.length === 0 ? (
         <div className="empty-state">
-          <div className="empty-title">no packages found</div>
-          <p className="empty-copy">adjust your search query or filters.</p>
+          <div className="empty-title">
+            {q.trim() || visibility !== "all" || origin !== "all"
+              ? "no matching packages"
+              : "no packages indexed yet"}
+          </div>
+          <p className="empty-copy">
+            {q.trim()
+              ? `nothing matched "${q.trim()}" with the current filters.`
+              : visibility !== "all" || origin !== "all"
+                ? "no packages match the selected visibility or origin filter."
+                : "the index does not have any packages yet."}
+          </p>
+          {(q.trim() || visibility !== "all" || origin !== "all") && (
+            <div className="empty-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setQ("");
+                  setVisibility("all");
+                  setOrigin("all");
+                  void search(undefined, { q: "", visibility: "all", origin: "all" });
+                }}
+              >
+                reset filters
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="table-wrapper" tabIndex={0} role="region" aria-label="Admin packages list">

@@ -111,6 +111,11 @@ export function AdminPackageDetailClient({ initial }: { initial: AdminPackageDet
         <div className="stack-lg">
           <section className="stack" style={{ gap: "0.6rem" }}>
             <h2 className="bp-heading" style={{ fontSize: "1rem" }}>manifest preview (package.blood)</h2>
+            {pkg.latest_version?.parse_error && (
+              <div className="note-line note-high small">
+                <strong>parse error:</strong> {pkg.latest_version.parse_error}
+              </div>
+            )}
             {pkg.latest_version?.raw_manifest ? (
               <BloodManifest source={pkg.latest_version.raw_manifest} />
             ) : (
@@ -145,7 +150,7 @@ export function AdminPackageDetailClient({ initial }: { initial: AdminPackageDet
               <div className="meta-row"><span className="meta-k">id</span><span className="meta-v mono">{pkg.id}</span></div>
               <div className="meta-row"><span className="meta-k">source</span><span className="meta-v">{pkg.discovery_source}</span></div>
               <div className="meta-row"><span className="meta-k">license</span><span className="meta-v">{pkg.license_spdx || "—"}</span></div>
-              <div className="meta-row"><span className="meta-k">stars / forks</span><span className="meta-v">{pkg.stars} / {pkg.forks}</span></div>
+              <div className="meta-row"><span className="meta-k">stars / forks</span><span className="meta-v">{pkg.stars.toLocaleString()} / {pkg.forks.toLocaleString()}</span></div>
               <div className="meta-row"><span className="meta-k">latest ref</span><span className="meta-v mono">{pkg.latest_version?.git_ref || "—"}</span></div>
               <div className="meta-row"><span className="meta-k">commit sha</span><span className="meta-v mono">{pkg.latest_version?.resolved_commit_sha || "—"}</span></div>
               <div className="meta-row"><span className="meta-k">manifest sha</span><span className="meta-v mono">{pkg.latest_version?.manifest_sha256?.slice(0, 16) || "—"}</span></div>

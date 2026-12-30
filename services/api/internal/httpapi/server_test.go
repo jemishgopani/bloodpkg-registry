@@ -135,10 +135,14 @@ func (f *fakeStore) FailJob(context.Context, int64, string, time.Duration) error
 
 type fakeMailer struct {
 	sent chan mailer.SubmissionConfirmation
+	err  error
 }
 
 func (m *fakeMailer) Enabled() bool { return true }
 func (m *fakeMailer) SendSubmissionConfirmation(_ context.Context, msg mailer.SubmissionConfirmation) (string, error) {
+	if m.err != nil {
+		return "", m.err
+	}
 	m.sent <- msg
 	return "email-123", nil
 }
@@ -266,5 +270,18 @@ func TestSubmissionConfirmationEmail(t *testing.T) {
 	var sub2 model.Submission
 	if err := json.Unmarshal(rec.Body.Bytes(), &sub2); err != nil || sub2.EmailQueued {
 		t.Fatalf("expected email_queued=false, got %+v err=%v", sub2, err)
+	}
+
+	// Mailer failure still returns 202 and honestly sets email_queued=false
+	fm.err = io.ErrUnexpectedEOF
+	failMail := bytes.NewBufferString(`{"repo_url":"https://github.com/acme/mailfail","email":"dev@example.com"}`)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/submissions", failMail))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 even when mailer fails, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	var sub3 model.Submission
+	if err := json.Unmarshal(rec.Body.Bytes(), &sub3); err != nil || sub3.EmailQueued {
+		t.Fatalf("expected email_queued=false on mailer failure, got %+v err=%v", sub3, err)
 	}
 }

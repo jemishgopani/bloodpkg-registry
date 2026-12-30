@@ -100,6 +100,11 @@ export function SubmissionsClient({ initialItems }: { initialItems: AdminSubmiss
               ? "the submission queue is clear. new repositories submitted at /submit will appear here."
               : `no submissions currently match status "${statusFilter}".`}
           </p>
+          <div className="empty-actions">
+            <button type="button" className="btn btn-sm" onClick={() => void loadStatus(statusFilter)}>
+              refresh
+            </button>
+          </div>
         </div>
       ) : (
         <div className="pkg-list">
