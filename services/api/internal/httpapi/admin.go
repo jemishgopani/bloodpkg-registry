@@ -47,6 +47,9 @@ func (s *Server) mountAdminRoutes(r chi.Router) {
 			r.Get("/packages/{id}", s.handleAdminGetPackage)
 			r.Post("/packages/{id}/visibility", s.handleAdminSetVisibility)
 			r.Post("/packages/{id}/reindex", s.handleAdminReindexPackage)
+			r.Get("/reports", s.handleAdminListReports)
+			r.Post("/reports/{id}/resolve", s.handleAdminResolveReport)
+			r.Post("/reports/{id}/dismiss", s.handleAdminDismissReport)
 		})
 	})
 }
@@ -452,4 +455,63 @@ func (s *Server) handleAdminReindexPackage(w http.ResponseWriter, r *http.Reques
 		"coord": pkg.CanonicalCoord,
 	})
 	writeJSON(w, http.StatusAccepted, "no-store", map[string]string{"status": "queued", "id": pkg.ID})
+}
+
+func (s *Server) handleAdminListReports(w http.ResponseWriter, r *http.Request) {
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	items, err := s.admin.ListAdminReports(r.Context(), status, limit)
+	if err != nil {
+		s.logger.Error("admin list reports failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to load reports")
+		return
+	}
+	writeJSON(w, http.StatusOK, "no-store", map[string]any{"items": items})
+}
+
+func (s *Server) handleAdminResolveReport(w http.ResponseWriter, r *http.Request) {
+	s.updateAdminReport(w, r, "resolved", "report.resolve")
+}
+
+func (s *Server) handleAdminDismissReport(w http.ResponseWriter, r *http.Request) {
+	s.updateAdminReport(w, r, "dismissed", "report.dismiss")
+}
+
+func (s *Server) updateAdminReport(w http.ResponseWriter, r *http.Request, targetStatus, auditAction string) {
+	id := chi.URLParam(r, "id")
+	sess := adminSessionFromCtx(r.Context())
+	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
+	var body struct {
+		ModeratorNote string `json:"moderator_note"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	note := strings.TrimSpace(body.ModeratorNote)
+	if len(note) > 1000 {
+		note = note[:1000]
+	}
+
+	rep, err := s.admin.GetAdminReport(r.Context(), id)
+	if errors.Is(err, db.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "report not found")
+		return
+	}
+	if err != nil {
+		s.logger.Error("admin get report failed", "id", id, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to load report")
+		return
+	}
+	if err := s.admin.UpdateReportStatus(r.Context(), id, targetStatus, note); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "report not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to update report")
+		return
+	}
+	_ = s.admin.RecordAuditLog(r.Context(), sess.Email, auditAction, "report", rep.ID, map[string]string{
+		"coord":  rep.CanonicalCoord,
+		"reason": rep.Reason,
+		"note":   note,
+	})
+	writeJSON(w, http.StatusOK, "no-store", map[string]string{"status": targetStatus, "id": rep.ID})
 }

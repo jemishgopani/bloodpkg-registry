@@ -480,6 +480,28 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to record report")
 		return
 	}
+	if s.mailer.Enabled() && len(s.cfg.AdminEmails) > 0 {
+		alert := mailer.ReportAlert{
+			ReportID:       rep.ID,
+			CanonicalCoord: coord,
+			VersionRef:     strings.TrimSpace(body.VersionRef),
+			CommitSHA:      strings.TrimSpace(body.CommitSHA),
+			Reason:         reason,
+			Details:        details,
+			PublicBaseURL:  s.cfg.PublicBaseURL,
+		}
+		recipients := append([]string(nil), s.cfg.AdminEmails...)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			id, sendErr := s.mailer.SendReportAlert(ctx, recipients, alert)
+			if sendErr != nil {
+				s.logger.Warn("report alert email failed", "report_id", alert.ReportID, "err", sendErr)
+				return
+			}
+			s.logger.Info("report alert email sent", "report_id", alert.ReportID, "email_id", id)
+		}()
+	}
 	s.writeHits.Add(1)
 	writeJSON(w, http.StatusCreated, "no-store", rep)
 }

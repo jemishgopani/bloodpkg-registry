@@ -34,6 +34,10 @@ type AdminStore interface {
 	GetAdminPackageDetail(ctx context.Context, id string) (model.AdminPackageDetail, error)
 	SetPackageVisibility(ctx context.Context, id string, isHidden bool) (model.AdminPackageSummary, error)
 	ResetPackageNextSync(ctx context.Context, id string) error
+
+	ListAdminReports(ctx context.Context, status string, limit int) ([]model.AdminReport, error)
+	GetAdminReport(ctx context.Context, id string) (model.AdminReport, error)
+	UpdateReportStatus(ctx context.Context, id, status, moderatorNote string) error
 }
 
 func (s *PostgresStore) CreateAdminLoginCode(ctx context.Context, email, codeHash string, expiresAt time.Time) error {
@@ -407,4 +411,89 @@ func (s *PostgresStore) ResetPackageNextSync(ctx context.Context, id string) err
 		ON CONFLICT (package_id) DO UPDATE SET etag = '', next_sync_at = NOW(), updated_at = NOW()
 	`, id)
 	return err
+}
+
+func (s *PostgresStore) ListAdminReports(ctx context.Context, status string, limit int) ([]model.AdminReport, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+	where := ""
+	args := []any{}
+	switch status {
+	case "", "open":
+		where = "WHERE r.status = 'open'"
+	case "all":
+		where = ""
+	case "reviewing", "resolved", "dismissed":
+		args = append(args, status)
+		where = fmt.Sprintf("WHERE r.status = $%d", len(args))
+	default:
+		where = "WHERE r.status = 'open'"
+	}
+	args = append(args, limit)
+	q := fmt.Sprintf(`
+		SELECT r.id, r.package_id, p.canonical_coord, p.source_host, p.owner, p.repo, p.subpath,
+		       p.manifest_name, p.is_hidden, r.version_ref, r.commit_sha, r.reason, r.details,
+		       r.status, r.moderator_note, r.created_at, r.resolved_at
+		FROM reports r
+		JOIN packages p ON p.id = r.package_id
+		%s
+		ORDER BY r.created_at DESC
+		LIMIT $%d
+	`, where, len(args))
+	rows, err := s.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.AdminReport{}
+	for rows.Next() {
+		var rep model.AdminReport
+		if err := rows.Scan(
+			&rep.ID, &rep.PackageID, &rep.CanonicalCoord, &rep.SourceHost, &rep.Owner, &rep.Repo,
+			&rep.Subpath, &rep.ManifestName, &rep.IsHidden, &rep.VersionRef, &rep.CommitSHA,
+			&rep.Reason, &rep.Details, &rep.Status, &rep.ModeratorNote, &rep.CreatedAt, &rep.ResolvedAt,
+		); err == nil {
+			out = append(out, rep)
+		}
+	}
+	return out, nil
+}
+
+func (s *PostgresStore) GetAdminReport(ctx context.Context, id string) (model.AdminReport, error) {
+	var rep model.AdminReport
+	err := s.pool.QueryRow(ctx, `
+		SELECT r.id, r.package_id, p.canonical_coord, p.source_host, p.owner, p.repo, p.subpath,
+		       p.manifest_name, p.is_hidden, r.version_ref, r.commit_sha, r.reason, r.details,
+		       r.status, r.moderator_note, r.created_at, r.resolved_at
+		FROM reports r
+		JOIN packages p ON p.id = r.package_id
+		WHERE r.id = $1
+	`, id).Scan(
+		&rep.ID, &rep.PackageID, &rep.CanonicalCoord, &rep.SourceHost, &rep.Owner, &rep.Repo,
+		&rep.Subpath, &rep.ManifestName, &rep.IsHidden, &rep.VersionRef, &rep.CommitSHA,
+		&rep.Reason, &rep.Details, &rep.Status, &rep.ModeratorNote, &rep.CreatedAt, &rep.ResolvedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.AdminReport{}, ErrNotFound
+	}
+	return rep, err
+}
+
+func (s *PostgresStore) UpdateReportStatus(ctx context.Context, id, status, moderatorNote string) error {
+	markResolved := status == "resolved" || status == "dismissed"
+	ct, err := s.pool.Exec(ctx, `
+		UPDATE reports
+		SET status = $2,
+		    moderator_note = $3,
+		    resolved_at = CASE WHEN $4 THEN NOW() ELSE NULL END
+		WHERE id = $1
+	`, id, status, moderatorNote, markResolved)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

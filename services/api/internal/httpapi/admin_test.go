@@ -23,6 +23,7 @@ type fakeAdminStore struct {
 	sessions    map[string]model.AdminSession
 	submissions map[string]model.AdminSubmission
 	pkgHidden   map[string]bool
+	reportsMap  map[string]model.AdminReport
 	audits      int
 }
 
@@ -40,6 +41,22 @@ func newFakeAdminStore() *fakeAdminStore {
 			},
 		},
 		pkgHidden: map[string]bool{"pkg-1": false},
+		reportsMap: map[string]model.AdminReport{
+			"rep-1": {
+				ID:             "rep-1",
+				PackageID:      "pkg-1",
+				CanonicalCoord: "github:anomalyco/blood//pkg/ui",
+				SourceHost:     "github",
+				Owner:          "anomalyco",
+				Repo:           "blood",
+				Subpath:        "pkg/ui",
+				ManifestName:   "ui",
+				Reason:         "tag_tampering",
+				Details:        "tag moved",
+				Status:         "open",
+				CreatedAt:      time.Now().UTC(),
+			},
+		},
 	}
 }
 
@@ -118,9 +135,31 @@ func (f *fakeAdminStore) SetPackageVisibility(_ context.Context, id string, isHi
 	return model.AdminPackageSummary{ID: id, IsHidden: isHidden}, nil
 }
 func (f *fakeAdminStore) ResetPackageNextSync(context.Context, string) error { return nil }
+func (f *fakeAdminStore) ListAdminReports(context.Context, string, int) ([]model.AdminReport, error) {
+	out := []model.AdminReport{}
+	for _, r := range f.reportsMap {
+		out = append(out, r)
+	}
+	return out, nil
+}
+func (f *fakeAdminStore) GetAdminReport(_ context.Context, id string) (model.AdminReport, error) {
+	r, ok := f.reportsMap[id]
+	if !ok {
+		return model.AdminReport{}, db.ErrNotFound
+	}
+	return r, nil
+}
+func (f *fakeAdminStore) UpdateReportStatus(_ context.Context, id, status, note string) error {
+	r := f.reportsMap[id]
+	r.Status = status
+	r.ModeratorNote = note
+	f.reportsMap[id] = r
+	return nil
+}
 
 type otpCaptureMailer struct {
-	code chan string
+	code   chan string
+	alerts chan mailer.ReportAlert
 }
 
 func (o *otpCaptureMailer) Enabled() bool { return true }
@@ -131,10 +170,16 @@ func (o *otpCaptureMailer) SendAdminLoginCode(_ context.Context, _, code, _ stri
 	o.code <- code
 	return "otp-mail", nil
 }
+func (o *otpCaptureMailer) SendReportAlert(_ context.Context, _ []string, msg mailer.ReportAlert) (string, error) {
+	if o.alerts != nil {
+		o.alerts <- msg
+	}
+	return "rep-mail", nil
+}
 
 func TestAdminAuthAndProtectedRoutes(t *testing.T) {
 	st := newFakeAdminStore()
-	mc := &otpCaptureMailer{code: make(chan string, 1)}
+	mc := &otpCaptureMailer{code: make(chan string, 1), alerts: make(chan mailer.ReportAlert, 1)}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfg := config.Config{
 		AdminEmails:        []string{"admin@bloodpkg.com"},
@@ -212,7 +257,41 @@ func TestAdminAuthAndProtectedRoutes(t *testing.T) {
 	if rec.Code != http.StatusAccepted || st.jobs != 2 {
 		t.Fatalf("reindex failed: code=%d jobs=%d", rec.Code, st.jobs)
 	}
-	if st.audits < 4 {
+
+	// Unauthenticated reports route rejected
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/admin/reports", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on /v1/admin/reports, got %d", rec.Code)
+	}
+
+	// Public report creation triggers admin email alert
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/reports", bytes.NewBufferString(`{"canonical_coord":"github:anomalyco/blood//pkg/ui","reason":"malware","details":"bad code"}`)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 on create report, got %d", rec.Code)
+	}
+	select {
+	case alert := <-mc.alerts:
+		if alert.Reason != "malware" || alert.CanonicalCoord != "github:anomalyco/blood//pkg/ui" {
+			t.Fatalf("unexpected alert payload: %+v", alert)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for report alert email")
+	}
+
+	// List and resolve report
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authReq(http.MethodGet, "/v1/admin/reports?status=open", ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list reports failed: code=%d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authReq(http.MethodPost, "/v1/admin/reports/rep-1/resolve", `{"moderator_note":"verified safe"}`))
+	if rec.Code != http.StatusOK || st.reportsMap["rep-1"].Status != "resolved" {
+		t.Fatalf("resolve report failed: code=%d status=%s", rec.Code, st.reportsMap["rep-1"].Status)
+	}
+	if st.audits < 5 {
 		t.Fatalf("expected audit logs recorded, got %d", st.audits)
 	}
 }

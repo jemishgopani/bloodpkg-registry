@@ -100,3 +100,23 @@ type AdminPackageDetail struct {
 	TagMutations    []TagMutation   `json:"tag_mutations"`
 	AuditHistory    []AdminAuditLog `json:"audit_history"`
 }
+
+type AdminReport struct {
+	ID             string     `json:"id"`
+	PackageID      string     `json:"package_id"`
+	CanonicalCoord string     `json:"canonical_coord"`
+	SourceHost     string     `json:"source_host"`
+	Owner          string     `json:"owner"`
+	Repo           string     `json:"repo"`
+	Subpath        string     `json:"subpath"`
+	ManifestName   string     `json:"manifest_name"`
+	IsHidden       bool       `json:"is_hidden"`
+	VersionRef     string     `json:"version_ref"`
+	CommitSHA      string     `json:"commit_sha"`
+	Reason         string     `json:"reason"`
+	Details        string     `json:"details"`
+	Status         string     `json:"status"`
+	ModeratorNote  string     `json:"moderator_note"`
+	CreatedAt      time.Time  `json:"created_at"`
+	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
+}

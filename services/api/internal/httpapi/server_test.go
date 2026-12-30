@@ -145,6 +145,9 @@ func (m *fakeMailer) SendSubmissionConfirmation(_ context.Context, msg mailer.Su
 func (m *fakeMailer) SendAdminLoginCode(context.Context, string, string, string) (string, error) {
 	return "otp-123", nil
 }
+func (m *fakeMailer) SendReportAlert(context.Context, []string, mailer.ReportAlert) (string, error) {
+	return "rep-123", nil
+}
 
 func testHandler() (http.Handler, *fakeStore) {
 	h, fs, _ := testHandlerWithMailer()

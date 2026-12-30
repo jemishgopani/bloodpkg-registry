@@ -17,8 +17,9 @@ export default async function AdminDashboardPage() {
       <div className="stack-lg">
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "1rem" }}>
           <h1 className="bp-heading" style={{ fontSize: "1.5rem" }}>DASHBOARD</h1>
-          <div style={{ display: "flex", gap: "0.75rem" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
             <Link href="/admin/submissions" className="bp-text-link small">review queue ↗</Link>
+            <Link href="/admin/reports" className="bp-text-link small">review reports ↗</Link>
             <Link href="/admin/packages" className="bp-text-link small">manage packages ↗</Link>
           </div>
         </div>
@@ -43,8 +44,12 @@ export default async function AdminDashboardPage() {
             <div className="stat-label">hidden packages</div>
           </div>
           <div className="stat-item">
-            <div className="stat-value">{dash ? dash.open_reports : "—"}</div>
-            <div className="stat-label">open reports</div>
+            <div className="stat-value" style={{ color: dash && dash.open_reports > 0 ? "var(--bp-red)" : undefined }}>
+              {dash ? dash.open_reports : "—"}
+            </div>
+            <div className="stat-label">
+              <Link href="/admin/reports" className="muted">open reports</Link>
+            </div>
           </div>
         </section>
 

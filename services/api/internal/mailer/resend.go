@@ -23,10 +23,21 @@ type SubmissionConfirmation struct {
 	PublicBaseURL  string
 }
 
+type ReportAlert struct {
+	ReportID       string
+	CanonicalCoord string
+	VersionRef     string
+	CommitSHA      string
+	Reason         string
+	Details        string
+	PublicBaseURL  string
+}
+
 type Mailer interface {
 	Enabled() bool
 	SendSubmissionConfirmation(ctx context.Context, msg SubmissionConfirmation) (string, error)
 	SendAdminLoginCode(ctx context.Context, to, code, publicBaseURL string) (string, error)
+	SendReportAlert(ctx context.Context, to []string, msg ReportAlert) (string, error)
 }
 
 // ValidateEmail strictly validates a plain email address (rejecting display names and CRLF).
@@ -69,6 +80,10 @@ func (NoopMailer) SendSubmissionConfirmation(context.Context, SubmissionConfirma
 }
 
 func (NoopMailer) SendAdminLoginCode(context.Context, string, string, string) (string, error) {
+	return "", nil
+}
+
+func (NoopMailer) SendReportAlert(context.Context, []string, ReportAlert) (string, error) {
 	return "", nil
 }
 
@@ -133,6 +148,131 @@ func (m *ResendMailer) SendAdminLoginCode(ctx context.Context, to, code, publicB
 		return "", fmt.Errorf("resend send failed: %w", err)
 	}
 	return sent.Id, nil
+}
+
+func (m *ResendMailer) SendReportAlert(ctx context.Context, to []string, msg ReportAlert) (string, error) {
+	recipients := make([]string, 0, len(to))
+	for _, raw := range to {
+		clean, err := ValidateEmail(raw)
+		if err != nil || clean == "" {
+			continue
+		}
+		recipients = append(recipients, clean)
+	}
+	if len(recipients) == 0 {
+		return "", errors.New("at least one valid recipient email is required")
+	}
+	subject, htmlBody, textBody := RenderReportAlert(msg)
+	params := &resend.SendEmailRequest{
+		From:    m.from,
+		To:      recipients,
+		Subject: subject,
+		Html:    htmlBody,
+		Text:    textBody,
+	}
+	sent, err := m.client.Emails.SendWithContext(ctx, params)
+	if err != nil {
+		return "", fmt.Errorf("resend send failed: %w", err)
+	}
+	return sent.Id, nil
+}
+
+func RenderReportAlert(msg ReportAlert) (subject, htmlBody, textBody string) {
+	subject = fmt.Sprintf("bloodpkg.com report [%s]: %s", msg.Reason, msg.CanonicalCoord)
+	base := safeAbsoluteHTTPURL(msg.PublicBaseURL)
+	if base == "" {
+		base = "https://bloodpkg.com"
+	}
+	base = strings.TrimRight(base, "/")
+	reportsURL := base + "/admin/reports"
+
+	escCoord := html.EscapeString(msg.CanonicalCoord)
+	escReason := html.EscapeString(msg.Reason)
+	escID := html.EscapeString(msg.ReportID)
+	escReportsURL := html.EscapeString(reportsURL)
+	refText := strings.TrimSpace(msg.VersionRef)
+	if refText == "" {
+		refText = "—"
+	}
+	shaText := strings.TrimSpace(msg.CommitSHA)
+	if shaText == "" {
+		shaText = "—"
+	}
+	detailsText := strings.TrimSpace(msg.Details)
+	if detailsText == "" {
+		detailsText = "(no additional details provided)"
+	}
+
+	preheader := html.EscapeString(fmt.Sprintf("New %s report for %s on bloodpkg.com.", msg.Reason, msg.CanonicalCoord))
+	htmlBody = fmt.Sprintf(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Package report — bloodpkg.com</title>
+</head>
+<body style="margin:0;padding:0;background-color:#090909;color:#eceae6;">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">%s</div>
+  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;background-color:#090909;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%%;max-width:480px;background-color:#11100f;border:1px solid #2e2c2a;border-top:2px solid #ff4258;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">
+          <tr>
+            <td style="padding:24px;">
+              <div style="color:#ff4258;font-size:13px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;margin-bottom:14px;">BLOODPKG <span style="color:#615e59;font-weight:400;">/ moderation</span></div>
+              <h1 style="margin:0 0 12px;color:#ffffff;font-size:18px;font-weight:700;">New package report</h1>
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;border-collapse:collapse;border-top:1px solid #2a2826;">
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Package</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#e6d2a2;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Reason</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#ff4258;font-size:12px;font-weight:700;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Ref</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Commit SHA</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Report ID</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+              </table>
+              <div style="margin:16px 0 20px;padding:12px;background:#090909;border:1px solid #2a2826;color:#d6d2cb;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word;">%s</div>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" bgcolor="#ff4258" style="background-color:#ff4258;">
+                    <a href="%s" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;color:#090909;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;line-height:1;">Review in Admin &rarr;</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`, preheader, escCoord, escReason, html.EscapeString(refText), html.EscapeString(shaText), escID, html.EscapeString(detailsText), escReportsURL)
+
+	textBody = fmt.Sprintf(
+		"BLOODPKG / moderation\nNew package report\n\n"+
+			"Package:    %s\n"+
+			"Reason:     %s\n"+
+			"Ref:        %s\n"+
+			"Commit SHA: %s\n"+
+			"Report ID:  %s\n\n"+
+			"Details:\n%s\n\n"+
+			"Review in Admin: %s\n",
+		msg.CanonicalCoord, msg.Reason, refText, shaText, msg.ReportID, detailsText, reportsURL,
+	)
+	return subject, htmlBody, textBody
 }
 
 func RenderAdminLoginCode(code, publicBaseURL string) (subject, htmlBody, textBody string) {

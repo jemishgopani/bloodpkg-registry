@@ -94,6 +94,26 @@ export interface AdminPackageDetail extends AdminPackageSummary {
   audit_history: AdminAuditLog[];
 }
 
+export interface AdminReport {
+  id: string;
+  package_id: string;
+  canonical_coord: string;
+  source_host: string;
+  owner: string;
+  repo: string;
+  subpath: string;
+  manifest_name: string;
+  is_hidden: boolean;
+  version_ref: string;
+  commit_sha: string;
+  reason: string;
+  details: string;
+  status: string;
+  moderator_note: string;
+  created_at: string;
+  resolved_at?: string;
+}
+
 export async function getAdminCookieToken(): Promise<string | null> {
   const store = await cookies();
   return store.get(ADMIN_COOKIE_NAME)?.value ?? null;

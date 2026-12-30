@@ -83,6 +83,59 @@ export default function DocsPage() {
         </div>
       </section>
 
+      <section id="issues" className="bp-band">
+        <div className="bp-rail">
+          <h2 className="bp-heading">ISSUES</h2>
+          <p className="bp-rail-copy">
+            where to report bugs, compromised packages, or security vulnerabilities.
+          </p>
+        </div>
+        <div className="stack">
+          <div className="note-line note-warn">
+            <strong>indexed package issues</strong> — use the <strong>report package</strong> button in the moderation
+            sidebar on any package page (or <code>POST /v1/reports</code>) for malware, moved tags, broken{" "}
+            <code>package.blood</code> parsing, or impersonation.
+          </div>
+          <div className="note-line note-info">
+            <strong>bloodpkg.com bugs &amp; requests</strong> — open an issue at{" "}
+            <a
+              href="https://github.com/jemishgopani/bloodpkg-registry/issues"
+              target="_blank"
+              rel="noreferrer"
+              className="bp-text-link"
+            >
+              jemishgopani/bloodpkg-registry/issues ↗
+            </a>
+            .
+          </div>
+          <div className="note-line note-high">
+            <strong>security vulnerabilities in bloodpkg.com</strong> — do not post exploit details publicly. submit a
+            private report via{" "}
+            <a
+              href="https://github.com/jemishgopani/bloodpkg-registry/security/advisories/new"
+              target="_blank"
+              rel="noreferrer"
+              className="bp-text-link"
+            >
+              GitHub Security Advisories ↗
+            </a>
+            .
+          </div>
+          <p style={{ margin: 0, maxInlineSize: "66ch" }} className="small muted">
+            issues with the Blood compiler or <code>blood pkg</code> CLI itself belong upstream at{" "}
+            <a
+              href="https://github.com/anomalyco/blood/issues"
+              target="_blank"
+              rel="noreferrer"
+              className="bp-text-link"
+            >
+              anomalyco/blood/issues ↗
+            </a>
+            .
+          </p>
+        </div>
+      </section>
+
       <section id="takedown" className="bp-band bp-band-last">
         <div className="bp-rail">
           <h2 className="bp-heading">TAKEDOWN</h2>

@@ -69,3 +69,24 @@ func TestNoopMailerWhenKeyUnset(t *testing.T) {
 		t.Fatalf("expected empty noop result, got (%q, %v)", id, err)
 	}
 }
+
+func TestRenderReportAlertEscaping(t *testing.T) {
+	subject, htmlBody, textBody := RenderReportAlert(ReportAlert{
+		ReportID:       "rep-1",
+		CanonicalCoord: "github:acme/bad",
+		VersionRef:     "v1.0.0",
+		CommitSHA:      "deadbeef",
+		Reason:         "malware",
+		Details:        "<script>alert(1)</script> suspicious exec",
+		PublicBaseURL:  "https://bloodpkg.com",
+	})
+	if !strings.Contains(subject, "malware") || !strings.Contains(subject, "github:acme/bad") {
+		t.Fatalf("unexpected subject: %s", subject)
+	}
+	if strings.Contains(htmlBody, "<script>") || !strings.Contains(htmlBody, "/admin/reports") {
+		t.Fatalf("report alert missing admin link or failed to escape details")
+	}
+	if !strings.Contains(textBody, "https://bloodpkg.com/admin/reports") {
+		t.Fatalf("plain-text report alert missing admin link")
+	}
+}
