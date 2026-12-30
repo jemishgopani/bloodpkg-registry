@@ -3,6 +3,7 @@ import { Anton, Barlow_Condensed, IBM_Plex_Mono } from "next/font/google";
 import Link from "next/link";
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { SiteHeader } from "@/components/SiteHeader";
+import { getGAMeasurementId, getGTMId } from "@/lib/analytics";
 import "./globals.css";
 
 const anton = Anton({
@@ -47,12 +48,44 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const gtmId = getGTMId();
+  const gaId = getGAMeasurementId();
+  const tagInitLines = [
+    "window.dataLayer = window.dataLayer || [];",
+    "function gtag(){dataLayer.push(arguments);}",
+    "window.gtag = gtag;",
+    "gtag('js', new Date());",
+  ];
+  if (gtmId) {
+    tagInitLines.push("window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});");
+  }
+  if (gaId) {
+    tagInitLines.push(
+      `gtag('config', '${gaId}', { send_page_view: true, anonymize_ip: true, allow_google_signals: false, allow_ad_personalization_signals: false });`,
+    );
+  }
+
   return (
     <html
       lang="en"
       className={`${anton.variable} ${barlowCondensed.variable} ${ibmPlexMono.variable}`}
     >
       <head>
+        {gtmId && (
+          <script
+            async
+            src={`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(gtmId)}`}
+          />
+        )}
+        {!gtmId && gaId && (
+          <script
+            async
+            src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
+          />
+        )}
+        {(gtmId || gaId) && (
+          <script dangerouslySetInnerHTML={{ __html: tagInitLines.join("\n") }} />
+        )}
         <meta name="color-scheme" content="dark" />
       </head>
       <body>
