@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerAPIBase } from "@/lib/api";
+import { isSameOriginRequest } from "@/lib/csrf";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ error: { code: "csrf_rejected", message: "cross-origin request blocked" } }, { status: 403 });
+  }
   const body = await req.text();
   try {
     const res = await fetch(`${getServerAPIBase()}/v1/admin/auth/request`, {
