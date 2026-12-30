@@ -142,6 +142,9 @@ func (m *fakeMailer) SendSubmissionConfirmation(_ context.Context, msg mailer.Su
 	m.sent <- msg
 	return "email-123", nil
 }
+func (m *fakeMailer) SendAdminLoginCode(context.Context, string, string, string) (string, error) {
+	return "otp-123", nil
+}
 
 func testHandler() (http.Handler, *fakeStore) {
 	h, fs, _ := testHandlerWithMailer()
@@ -199,12 +202,12 @@ func TestAPIHealthSearchDetailDiffAndLLMsTxt(t *testing.T) {
 		t.Fatalf("expected 400 for non-github url, got %d", rec.Code)
 	}
 
-	// Submission accepts valid GitHub URL & enqueues job
+	// Submission accepts valid GitHub URL & stays queued for admin approval
 	good := bytes.NewBufferString(`{"repo_url":"https://github.com/acme/demo","subpath":"pkg/foo"}`)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/submissions", good))
-	if rec.Code != http.StatusAccepted || fs.jobs != 1 {
-		t.Fatalf("expected 202 and 1 job, got %d jobs=%d body=%s", rec.Code, fs.jobs, rec.Body.String())
+	if rec.Code != http.StatusAccepted || fs.jobs != 0 {
+		t.Fatalf("expected 202 and 0 jobs (awaiting admin approval), got %d jobs=%d body=%s", rec.Code, fs.jobs, rec.Body.String())
 	}
 
 	// Report succeeds for indexed package
@@ -231,8 +234,8 @@ func TestSubmissionConfirmationEmail(t *testing.T) {
 	good := bytes.NewBufferString(`{"repo_url":"https://github.com/acme/demo","subpath":"pkg/foo","email":"Dev@Example.com"}`)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/submissions", good))
-	if rec.Code != http.StatusAccepted || fs.jobs != 1 {
-		t.Fatalf("expected 202 and 1 job, got %d jobs=%d body=%s", rec.Code, fs.jobs, rec.Body.String())
+	if rec.Code != http.StatusAccepted || fs.jobs != 0 {
+		t.Fatalf("expected 202 and 0 jobs (awaiting admin approval), got %d jobs=%d body=%s", rec.Code, fs.jobs, rec.Body.String())
 	}
 	if strings.Contains(strings.ToLower(rec.Body.String()), "dev@example.com") {
 		t.Fatalf("submission response leaked submitter email: %s", rec.Body.String())

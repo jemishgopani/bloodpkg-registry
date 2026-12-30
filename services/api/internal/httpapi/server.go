@@ -20,7 +20,6 @@ import (
 
 	"github.com/bloodpkg/bloodpkg/services/api/internal/config"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/db"
-	"github.com/bloodpkg/bloodpkg/services/api/internal/jobs"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/mailer"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/model"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/source"
@@ -39,14 +38,16 @@ var validReasons = map[string]bool{
 }
 
 type Server struct {
-	store     db.Store
-	cfg       config.Config
-	logger    *slog.Logger
-	mailer    mailer.Mailer
-	limiter   *ipLimiter
-	requests  atomic.Int64
-	writeHits atomic.Int64
-	startedAt time.Time
+	store       db.Store
+	admin       db.AdminStore
+	cfg         config.Config
+	logger      *slog.Logger
+	mailer      mailer.Mailer
+	limiter     *ipLimiter
+	authLimiter *ipLimiter
+	requests    atomic.Int64
+	writeHits   atomic.Int64
+	startedAt   time.Time
 }
 
 func New(store db.Store, cfg config.Config, logger *slog.Logger, mailClient ...mailer.Mailer) http.Handler {
@@ -54,13 +55,19 @@ func New(store db.Store, cfg config.Config, logger *slog.Logger, mailClient ...m
 	if len(mailClient) > 0 && mailClient[0] != nil {
 		m = mailClient[0]
 	}
+	var adminStore db.AdminStore
+	if as, ok := store.(db.AdminStore); ok {
+		adminStore = as
+	}
 	s := &Server{
-		store:     store,
-		cfg:       cfg,
-		logger:    logger,
-		mailer:    m,
-		limiter:   newIPLimiter(10, time.Minute),
-		startedAt: time.Now().UTC(),
+		store:       store,
+		admin:       adminStore,
+		cfg:         cfg,
+		logger:      logger,
+		mailer:      m,
+		limiter:     newIPLimiter(10, time.Minute),
+		authLimiter: newIPLimiter(5, time.Minute),
+		startedAt:   time.Now().UTC(),
 	}
 
 	r := chi.NewRouter()
@@ -85,6 +92,7 @@ func New(store db.Store, cfg config.Config, logger *slog.Logger, mailClient ...m
 		r.Get("/packages/{host}/{owner}/{repo}/dependents", s.handleDependents)
 		r.Post("/submissions", s.handleCreateSubmission)
 		r.Post("/reports", s.handleCreateReport)
+		s.mountAdminRoutes(r)
 	})
 	return r
 }
@@ -105,7 +113,7 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization")
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -403,13 +411,7 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to queue submission")
 		return
 	}
-	_ = s.store.EnqueueJob(r.Context(), "process_submission", jobs.SyncPayload{
-		Owner:           ref.Owner,
-		Repo:            ref.Repo,
-		Subpath:         ref.Subpath,
-		DiscoverySource: "submission",
-		SubmissionID:    sub.ID,
-	}, "submit:"+coord, time.Now().UTC())
+	// Submissions await admin approval in /admin/submissions before crawling.
 	if email != "" && s.mailer.Enabled() {
 		sub.EmailQueued = true
 		msg := mailer.SubmissionConfirmation{

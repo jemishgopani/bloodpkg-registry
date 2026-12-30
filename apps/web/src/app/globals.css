@@ -1296,6 +1296,78 @@ dialog.modal::backdrop {
   padding-block-start: 0.25rem;
 }
 
+/* Admin panel styles matching bloodpkg dark technical language */
+.admin-wrap {
+  padding-block-start: 1.75rem;
+  display: grid;
+  gap: 1.75rem;
+}
+.admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-block-end: 1rem;
+  border-block-end: 1px solid var(--bp-rule);
+}
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.admin-nav-link {
+  color: var(--bp-ink-2);
+  font-size: 0.84rem;
+  text-transform: lowercase;
+  padding-block-end: 2px;
+  border-block-end: 2px solid transparent;
+}
+.admin-nav-link:hover {
+  color: #ffffff;
+}
+.admin-nav-link.active {
+  color: #ffffff;
+  border-block-end-color: var(--bp-red);
+}
+.admin-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.admin-login-wrap {
+  display: grid;
+  place-items: center;
+  padding-block: 4.5rem 3rem;
+}
+.admin-sub-row {
+  display: grid;
+  gap: 1.25rem;
+  padding-block: 1.35rem;
+  border-block-end: 1px solid var(--bp-rule-soft);
+}
+@media (min-width: 900px) {
+  .admin-sub-row {
+    grid-template-columns: minmax(0, 1fr) 290px;
+    align-items: start;
+  }
+}
+.admin-sub-actions {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  background: #0f0e0d;
+  border: 1px solid var(--bp-rule);
+}
+.admin-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
 .stack {
   display: grid;
   gap: 1rem;

@@ -35,6 +35,8 @@ services:
       IP_HASH_SALT: ${IP_HASH_SALT:-dev-only-salt}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM: ${RESEND_FROM:-onboarding@resend.dev}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-dev-only-admin-secret}
     ports:
       - "8080:8080"
 

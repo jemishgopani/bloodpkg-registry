@@ -17,10 +17,12 @@ type Config struct {
 	SyncInterval    time.Duration
 	GitHubToken     string
 	GitHubAPIBase   string
-	TurnstileSecret string
-	IPHashSalt      string
-	ResendAPIKey    string
-	ResendFrom      string
+	TurnstileSecret    string
+	IPHashSalt         string
+	ResendAPIKey       string
+	ResendFrom         string
+	AdminEmails        []string
+	AdminSessionSecret string
 }
 
 func Load() Config {
@@ -43,11 +45,26 @@ func Load() Config {
 		SyncInterval:    envDuration("SYNC_INTERVAL", 6*time.Hour),
 		GitHubToken:     os.Getenv("GITHUB_TOKEN"),
 		GitHubAPIBase:   strings.TrimRight(envOr("GITHUB_API_BASE", "https://api.github.com"), "/"),
-		TurnstileSecret: os.Getenv("TURNSTILE_SECRET"),
-		IPHashSalt:      envOr("IP_HASH_SALT", "bloodpkg-dev-salt"),
-		ResendAPIKey:    strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
-		ResendFrom:      envOr("RESEND_FROM", "onboarding@resend.dev"),
+		TurnstileSecret:    os.Getenv("TURNSTILE_SECRET"),
+		IPHashSalt:         envOr("IP_HASH_SALT", "bloodpkg-dev-salt"),
+		ResendAPIKey:       strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		ResendFrom:         envOr("RESEND_FROM", "onboarding@resend.dev"),
+		AdminEmails:        parseEmailList(os.Getenv("ADMIN_EMAILS")),
+		AdminSessionSecret: envOr("ADMIN_SESSION_SECRET", envOr("IP_HASH_SALT", "bloodpkg-dev-admin-secret")),
 	}
+}
+
+func parseEmailList(raw string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range strings.Split(raw, ",") {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e != "" && !seen[e] {
+			seen[e] = true
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 func envOr(key, fallback string) string {

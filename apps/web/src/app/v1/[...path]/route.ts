@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 
 async function proxy(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
-  if (!path || path.length === 0 || path.some((seg) => seg === ".." || seg === ".")) {
-    return NextResponse.json({ error: { code: "bad_request", message: "invalid api path" } }, { status: 400 });
+  if (!path || path.length === 0 || path[0] === "admin" || path.some((seg) => seg === ".." || seg === ".")) {
+    return NextResponse.json({ error: { code: "bad_request", message: "invalid api path" } }, { status: path?.[0] === "admin" ? 404 : 400 });
   }
   const target = `${getServerAPIBase()}/v1/${path.map(encodeURIComponent).join("/")}${req.nextUrl.search}`;
   try {

@@ -26,6 +26,7 @@ type SubmissionConfirmation struct {
 type Mailer interface {
 	Enabled() bool
 	SendSubmissionConfirmation(ctx context.Context, msg SubmissionConfirmation) (string, error)
+	SendAdminLoginCode(ctx context.Context, to, code, publicBaseURL string) (string, error)
 }
 
 // ValidateEmail strictly validates a plain email address (rejecting display names and CRLF).
@@ -64,6 +65,10 @@ type NoopMailer struct{}
 func (NoopMailer) Enabled() bool { return false }
 
 func (NoopMailer) SendSubmissionConfirmation(context.Context, SubmissionConfirmation) (string, error) {
+	return "", nil
+}
+
+func (NoopMailer) SendAdminLoginCode(context.Context, string, string, string) (string, error) {
 	return "", nil
 }
 
@@ -108,6 +113,67 @@ func (m *ResendMailer) SendSubmissionConfirmation(ctx context.Context, msg Submi
 		return "", fmt.Errorf("resend send failed: %w", err)
 	}
 	return sent.Id, nil
+}
+
+func (m *ResendMailer) SendAdminLoginCode(ctx context.Context, to, code, publicBaseURL string) (string, error) {
+	cleanTo, err := ValidateEmail(to)
+	if err != nil || cleanTo == "" {
+		return "", errors.New("valid recipient email is required")
+	}
+	subject, htmlBody, textBody := RenderAdminLoginCode(code, publicBaseURL)
+	params := &resend.SendEmailRequest{
+		From:    m.from,
+		To:      []string{cleanTo},
+		Subject: subject,
+		Html:    htmlBody,
+		Text:    textBody,
+	}
+	sent, err := m.client.Emails.SendWithContext(ctx, params)
+	if err != nil {
+		return "", fmt.Errorf("resend send failed: %w", err)
+	}
+	return sent.Id, nil
+}
+
+func RenderAdminLoginCode(code, publicBaseURL string) (subject, htmlBody, textBody string) {
+	subject = fmt.Sprintf("bloodpkg.com admin login code: %s", code)
+	base := safeAbsoluteHTTPURL(publicBaseURL)
+	if base == "" {
+		base = "https://bloodpkg.com"
+	}
+	base = strings.TrimRight(base, "/")
+	loginURL := html.EscapeString(base + "/admin/login")
+	escCode := html.EscapeString(code)
+	htmlBody = fmt.Sprintf(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Admin login code — bloodpkg.com</title>
+</head>
+<body style="margin:0;padding:0;background-color:#090909;color:#eceae6;">
+  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;background-color:#090909;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="440" cellpadding="0" cellspacing="0" border="0" style="width:100%%;max-width:440px;background-color:#11100f;border:1px solid #2e2c2a;border-top:2px solid #ff4258;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">
+          <tr>
+            <td style="padding:24px;">
+              <div style="color:#ff4258;font-size:13px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;margin-bottom:16px;">BLOODPKG <span style="color:#615e59;font-weight:400;">/ admin</span></div>
+              <h1 style="margin:0 0 12px;color:#ffffff;font-size:18px;font-weight:700;">Your sign-in code</h1>
+              <p style="margin:0 0 18px;color:#b3afa8;font-size:13px;line-height:1.6;">Enter this 6-digit code at <a href="%s" style="color:#ff4258;text-decoration:underline;">%s</a>. It expires in 10 minutes.</p>
+              <div style="background:#090909;border:1px solid #343230;padding:16px;text-align:center;color:#ffffff;font-size:28px;font-weight:700;letter-spacing:0.3em;">%s</div>
+              <p style="margin:18px 0 0;color:#706d67;font-size:11px;line-height:1.5;">If you did not request this code, you can ignore this email.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`, loginURL, loginURL, escCode)
+	textBody = fmt.Sprintf("BLOODPKG / admin\n\nYour sign-in code: %s\n\nExpires in 10 minutes.\nSign in at: %s/admin/login\n", code, base)
+	return subject, htmlBody, textBody
 }
 
 // RenderSubmissionConfirmation builds an email-client-safe, inline-CSS, table-laid-out
