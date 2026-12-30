@@ -20,6 +20,7 @@ export default async function AdminDashboardPage() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
             <Link href="/admin/submissions" className="bp-text-link small">review queue ↗</Link>
             <Link href="/admin/reports" className="bp-text-link small">review reports ↗</Link>
+            <Link href="/admin/health" className="bp-text-link small">sync health ↗</Link>
             <Link href="/admin/packages" className="bp-text-link small">manage packages ↗</Link>
           </div>
         </div>
@@ -49,6 +50,30 @@ export default async function AdminDashboardPage() {
             </div>
             <div className="stat-label">
               <Link href="/admin/reports" className="muted">open reports</Link>
+            </div>
+          </div>
+          <div className="stat-item">
+            <div className="stat-value" style={{ color: dash && dash.sync_failure_count > 0 ? "var(--bp-warn)" : undefined }}>
+              {dash ? dash.sync_failure_count : "—"}
+            </div>
+            <div className="stat-label">
+              <Link href="/admin/health" className="muted">sync failures</Link>
+            </div>
+          </div>
+          <div className="stat-item">
+            <div className="stat-value" style={{ color: dash && dash.parse_failure_count > 0 ? "var(--bp-warn)" : undefined }}>
+              {dash ? dash.parse_failure_count : "—"}
+            </div>
+            <div className="stat-label">
+              <Link href="/admin/health" className="muted">parse failures</Link>
+            </div>
+          </div>
+          <div className="stat-item">
+            <div className="stat-value" style={{ color: dash && dash.tag_mutation_count > 0 ? "var(--bp-red)" : undefined }}>
+              {dash ? dash.tag_mutation_count : "—"}
+            </div>
+            <div className="stat-label">
+              <Link href="/admin/health" className="muted">tag mutations</Link>
             </div>
           </div>
         </section>

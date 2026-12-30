@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"path"
 	"strings"
 	"time"
 
 	"github.com/bloodpkg/bloodpkg/services/api/internal/db"
+	"github.com/bloodpkg/bloodpkg/services/api/internal/mailer"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/model"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/parser"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/source"
@@ -26,14 +28,22 @@ type SyncPayload struct {
 }
 
 type Runner struct {
-	store    db.Store
-	provider source.Provider
-	logger   *slog.Logger
-	workerID string
+	store         db.Store
+	provider      source.Provider
+	logger        *slog.Logger
+	workerID      string
+	mailer        mailer.Mailer
+	publicBaseURL string
 }
 
 func NewRunner(store db.Store, provider source.Provider, logger *slog.Logger, workerID string) *Runner {
 	return &Runner{store: store, provider: provider, logger: logger, workerID: workerID}
+}
+
+func (r *Runner) WithMailer(m mailer.Mailer, publicBaseURL string) *Runner {
+	r.mailer = m
+	r.publicBaseURL = strings.TrimRight(strings.TrimSpace(publicBaseURL), "/")
+	return r
 }
 
 func (r *Runner) Start(ctx context.Context, pollEvery time.Duration) {
@@ -101,6 +111,7 @@ func (r *Runner) handleJob(ctx context.Context, job *db.Job) error {
 				_ = r.store.MarkSubmissionStatus(ctx, p.SubmissionID, "failed", "no package.blood manifest found")
 			} else {
 				_ = r.store.MarkSubmissionStatus(ctx, p.SubmissionID, "indexed", "")
+				r.notifySubmissionIndexed(ctx, p)
 			}
 		}
 		return err
@@ -297,6 +308,46 @@ func (r *Runner) SyncRepo(ctx context.Context, owner, repo, onlySubpath, etag, d
 		indexed++
 	}
 	return indexed, nil
+}
+
+func (r *Runner) notifySubmissionIndexed(ctx context.Context, p SyncPayload) {
+	if r.mailer == nil || !r.mailer.Enabled() || p.SubmissionID == "" {
+		return
+	}
+	adminStore, ok := r.store.(db.AdminStore)
+	if !ok {
+		return
+	}
+	sub, err := adminStore.GetAdminSubmission(ctx, p.SubmissionID)
+	if err != nil || strings.TrimSpace(sub.SubmitterEmail) == "" {
+		return
+	}
+	base := r.publicBaseURL
+	if base == "" {
+		base = "https://bloodpkg.com"
+	}
+	pkgURL := fmt.Sprintf("%s/p/github/%s/%s", base, url.PathEscape(strings.ToLower(p.Owner)), url.PathEscape(strings.ToLower(p.Repo)))
+	if sp := strings.Trim(p.Subpath, "/"); sp != "" {
+		pkgURL += "?subpath=" + url.QueryEscape(sp)
+	}
+	emailCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	id, sendErr := r.mailer.SendSubmissionDecision(emailCtx, mailer.SubmissionDecision{
+		To:             sub.SubmitterEmail,
+		SubmissionID:   sub.ID,
+		CanonicalCoord: sub.CanonicalCoord,
+		RepoURL:        sub.RepoURL,
+		Subpath:        sub.Subpath,
+		Decision:       "indexed",
+		PackageURL:     pkgURL,
+		Note:           sub.InternalNote,
+		PublicBaseURL:  base,
+	})
+	if sendErr != nil {
+		r.logger.Warn("submission indexed email failed", "submission_id", sub.ID, "err", sendErr)
+		return
+	}
+	r.logger.Info("submission indexed email sent", "submission_id", sub.ID, "email_id", id)
 }
 
 func firstNonEmpty(vals ...string) string {

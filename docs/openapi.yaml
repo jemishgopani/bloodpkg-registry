@@ -8,10 +8,10 @@ info:
   license:
     name: MIT
 servers:
-  - url: http://localhost:8080
-    description: Local development
   - url: https://api.bloodpkg.com
-    description: Production (planned)
+    description: Production API
+  - url: https://bloodpkg.com
+    description: Same-origin web proxy (/v1/*)
 paths:
   /healthz:
     get:

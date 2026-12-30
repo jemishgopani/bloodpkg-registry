@@ -105,6 +105,23 @@ func (f *fakeStore) GetStats(context.Context) (model.Stats, error) {
 func (f *fakeStore) ListIndexEntries(context.Context) ([]model.IndexEntry, error) {
 	return []model.IndexEntry{}, nil
 }
+func (f *fakeStore) ListRecentTagMutations(context.Context, int) ([]model.TagMutationFeedItem, error) {
+	return []model.TagMutationFeedItem{
+		{
+			ID:             "mut-1",
+			CanonicalCoord: "github:anomalyco/blood//pkg/ui",
+			SourceHost:     "github",
+			Owner:          "anomalyco",
+			Repo:           "blood",
+			Subpath:        "pkg/ui",
+			ManifestName:   "ui",
+			GitRef:         "v0.2.0",
+			PreviousSHA:    "1111111111111111111111111111111111111111",
+			NewSHA:         "2222222222222222222222222222222222222222",
+			DetectedAt:     time.Now().UTC(),
+		},
+	}, nil
+}
 func (f *fakeStore) CreateSubmission(_ context.Context, u, c, sub, note, email, _ string) (model.Submission, error) {
 	return model.Submission{ID: "sub-1", RepoURL: u, CanonicalCoord: c, Subpath: sub, Note: note, SubmitterEmail: email, Status: "queued"}, nil
 }
@@ -135,10 +152,14 @@ func (f *fakeStore) FailJob(context.Context, int64, string, time.Duration) error
 
 type fakeMailer struct {
 	sent chan mailer.SubmissionConfirmation
+	err  error
 }
 
 func (m *fakeMailer) Enabled() bool { return true }
 func (m *fakeMailer) SendSubmissionConfirmation(_ context.Context, msg mailer.SubmissionConfirmation) (string, error) {
+	if m.err != nil {
+		return "", m.err
+	}
 	m.sent <- msg
 	return "email-123", nil
 }
@@ -147,6 +168,9 @@ func (m *fakeMailer) SendAdminLoginCode(context.Context, string, string, string)
 }
 func (m *fakeMailer) SendReportAlert(context.Context, []string, mailer.ReportAlert) (string, error) {
 	return "rep-123", nil
+}
+func (m *fakeMailer) SendSubmissionDecision(context.Context, mailer.SubmissionDecision) (string, error) {
+	return "dec-123", nil
 }
 
 func testHandler() (http.Handler, *fakeStore) {
@@ -220,6 +244,13 @@ func TestAPIHealthSearchDetailDiffAndLLMsTxt(t *testing.T) {
 	if rec.Code != http.StatusCreated || fs.reports != 1 {
 		t.Fatalf("expected 201 and 1 report, got %d body=%s", rec.Code, rec.Body.String())
 	}
+
+	// Public mutations feed returns moved tags
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/mutations?limit=10", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "mut-1") {
+		t.Fatalf("expected 200 and mut-1 from /v1/mutations, got %d body=%s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestSubmissionConfirmationEmail(t *testing.T) {
@@ -266,5 +297,18 @@ func TestSubmissionConfirmationEmail(t *testing.T) {
 	var sub2 model.Submission
 	if err := json.Unmarshal(rec.Body.Bytes(), &sub2); err != nil || sub2.EmailQueued {
 		t.Fatalf("expected email_queued=false, got %+v err=%v", sub2, err)
+	}
+
+	// Mailer failure still returns 202 and honestly sets email_queued=false
+	fm.err = io.ErrUnexpectedEOF
+	failMail := bytes.NewBufferString(`{"repo_url":"https://github.com/acme/mailfail","email":"dev@example.com"}`)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/submissions", failMail))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 even when mailer fails, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	var sub3 model.Submission
+	if err := json.Unmarshal(rec.Body.Bytes(), &sub3); err != nil || sub3.EmailQueued {
+		t.Fatalf("expected email_queued=false on mailer failure, got %+v err=%v", sub3, err)
 	}
 }

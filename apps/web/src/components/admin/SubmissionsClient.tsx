@@ -56,7 +56,9 @@ export function SubmissionsClient({ initialItems }: { initialItems: AdminSubmiss
         text:
           action === "approve"
             ? `approved ${sub.canonical_coord} — queued for crawling.`
-            : `rejected ${sub.canonical_coord}.`,
+            : data?.email_sent
+              ? `rejected ${sub.canonical_coord} — decision email sent.`
+              : `rejected ${sub.canonical_coord}.`,
       });
       setRejectTarget(null);
       await loadStatus(statusFilter);
@@ -100,6 +102,11 @@ export function SubmissionsClient({ initialItems }: { initialItems: AdminSubmiss
               ? "the submission queue is clear. new repositories submitted at /submit will appear here."
               : `no submissions currently match status "${statusFilter}".`}
           </p>
+          <div className="empty-actions">
+            <button type="button" className="btn btn-sm" onClick={() => void loadStatus(statusFilter)}>
+              refresh
+            </button>
+          </div>
         </div>
       ) : (
         <div className="pkg-list">

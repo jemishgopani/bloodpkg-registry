@@ -217,6 +217,20 @@ type IndexEntry struct {
 	Stars    int      `json:"stars"`
 }
 
+type TagMutationFeedItem struct {
+	ID             string    `json:"id"`
+	CanonicalCoord string    `json:"canonical_coord"`
+	SourceHost     string    `json:"source_host"`
+	Owner          string    `json:"owner"`
+	Repo           string    `json:"repo"`
+	Subpath        string    `json:"subpath"`
+	ManifestName   string    `json:"manifest_name"`
+	GitRef         string    `json:"git_ref"`
+	PreviousSHA    string    `json:"previous_sha"`
+	NewSHA         string    `json:"new_sha"`
+	DetectedAt     time.Time `json:"detected_at"`
+}
+
 type SearchParams struct {
 	Query    string
 	Cap      string

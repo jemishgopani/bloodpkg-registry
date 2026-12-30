@@ -508,6 +508,36 @@ func (s *PostgresStore) ListIndexEntries(ctx context.Context) ([]model.IndexEntr
 	return out, nil
 }
 
+func (s *PostgresStore) ListRecentTagMutations(ctx context.Context, limit int) ([]model.TagMutationFeedItem, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT tm.id, p.canonical_coord, p.source_host, p.owner, p.repo, p.subpath,
+		       p.manifest_name, tm.git_ref, tm.previous_sha, tm.new_sha, tm.detected_at
+		FROM tag_mutations tm
+		JOIN packages p ON p.id = tm.package_id
+		WHERE NOT p.is_hidden
+		ORDER BY tm.detected_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.TagMutationFeedItem{}
+	for rows.Next() {
+		var it model.TagMutationFeedItem
+		if err := rows.Scan(
+			&it.ID, &it.CanonicalCoord, &it.SourceHost, &it.Owner, &it.Repo, &it.Subpath,
+			&it.ManifestName, &it.GitRef, &it.PreviousSHA, &it.NewSHA, &it.DetectedAt,
+		); err == nil {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
 func (s *PostgresStore) CreateSubmission(ctx context.Context, repoURL, coord, subpath, note, submitterEmail, submitterHash string) (model.Submission, error) {
 	var sub model.Submission
 	sub.SubmitterEmail = submitterEmail

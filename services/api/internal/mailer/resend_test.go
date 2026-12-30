@@ -90,3 +90,29 @@ func TestRenderReportAlertEscaping(t *testing.T) {
 		t.Fatalf("plain-text report alert missing admin link")
 	}
 }
+
+func TestRenderSubmissionDecision(t *testing.T) {
+	subj, htmlBody, textBody := RenderSubmissionDecision(SubmissionDecision{
+		To:             "dev@example.com",
+		SubmissionID:   "sub-9",
+		CanonicalCoord: "github:acme/lib//pkg/net",
+		Decision:       "indexed",
+		PackageURL:     "https://bloodpkg.com/p/github/acme/lib?subpath=pkg%2Fnet",
+		PublicBaseURL:  "https://bloodpkg.com",
+	})
+	if !strings.Contains(subj, "now indexed") || !strings.Contains(htmlBody, "View Package") || !strings.Contains(textBody, "subpath=pkg%2Fnet") {
+		t.Fatalf("unexpected indexed decision email: subj=%s", subj)
+	}
+
+	_, rHTML, rText := RenderSubmissionDecision(SubmissionDecision{
+		To:             "dev@example.com",
+		SubmissionID:   "sub-10",
+		CanonicalCoord: "github:acme/bad",
+		Decision:       "rejected",
+		Note:           "<img src=x onerror=alert(1)> missing package.blood",
+		PublicBaseURL:  "https://bloodpkg.com",
+	})
+	if strings.Contains(rHTML, "<img ") || !strings.Contains(rText, "missing package.blood") {
+		t.Fatalf("rejected decision email did not escape note safely")
+	}
+}

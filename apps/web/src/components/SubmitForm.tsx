@@ -16,11 +16,17 @@ export function SubmitForm() {
     e.preventDefault();
     setStatus("submitting");
     setMessage("");
+    const trimmedEmail = email.trim();
     try {
       const res = await fetch(`${getClientAPIBase()}/v1/submissions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repo_url: repoURL, subpath, email, note }),
+        body: JSON.stringify({
+          repo_url: repoURL.trim(),
+          subpath: subpath.trim(),
+          email: trimmedEmail,
+          note: note.trim(),
+        }),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
@@ -34,9 +40,11 @@ export function SubmitForm() {
         email_queued: Boolean(body?.email_queued),
       });
       const emailNote = body?.email_queued
-        ? " a confirmation email has been queued."
-        : "";
-      setMessage(`queued ${body?.canonical_coord || repoURL} for indexing.${emailNote}`);
+        ? " a confirmation email has been sent."
+        : trimmedEmail
+          ? " submission saved, though the confirmation email could not be sent right now."
+          : "";
+      setMessage(`queued ${body?.canonical_coord || repoURL.trim()} for indexing.${emailNote}`);
       setRepoURL("");
       setSubpath("");
       setEmail("");

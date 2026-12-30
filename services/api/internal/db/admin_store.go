@@ -38,6 +38,7 @@ type AdminStore interface {
 	ListAdminReports(ctx context.Context, status string, limit int) ([]model.AdminReport, error)
 	GetAdminReport(ctx context.Context, id string) (model.AdminReport, error)
 	UpdateReportStatus(ctx context.Context, id, status, moderatorNote string) error
+	GetAdminSyncHealth(ctx context.Context, limit int) (model.AdminSyncHealth, error)
 }
 
 func (s *PostgresStore) CreateAdminLoginCode(ctx context.Context, email, codeHash string, expiresAt time.Time) error {
@@ -133,8 +134,15 @@ func (s *PostgresStore) GetAdminDashboard(ctx context.Context) (model.AdminDashb
 			(SELECT COUNT(*) FROM packages WHERE is_hidden),
 			(SELECT COUNT(*) FROM submission_requests WHERE status IN ('queued', 'processing')),
 			(SELECT COUNT(*) FROM packages WHERE last_synced_at >= date_trunc('day', NOW() AT TIME ZONE 'UTC')),
-			(SELECT COUNT(*) FROM reports WHERE status = 'open')
-	`).Scan(&d.TotalPackages, &d.HiddenPackages, &d.PendingSubmissions, &d.IndexedToday, &d.OpenReports)
+			(SELECT COUNT(*) FROM reports WHERE status = 'open'),
+			(SELECT COUNT(*) FROM sync_state WHERE consecutive_failures > 0 OR last_error <> ''),
+			(SELECT COUNT(*) FROM packages WHERE latest_caps_mode = 'parse_failed'),
+			(SELECT COUNT(*) FROM tag_mutations)
+	`).Scan(
+		&d.TotalPackages, &d.HiddenPackages, &d.PendingSubmissions,
+		&d.IndexedToday, &d.OpenReports, &d.SyncFailureCount,
+		&d.ParseFailureCount, &d.TagMutationCount,
+	)
 	if err != nil {
 		return model.AdminDashboard{}, err
 	}
@@ -496,4 +504,82 @@ func (s *PostgresStore) UpdateReportStatus(ctx context.Context, id, status, mode
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *PostgresStore) GetAdminSyncHealth(ctx context.Context, limit int) (model.AdminSyncHealth, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	out := model.AdminSyncHealth{
+		SyncFailures:    []model.AdminSyncIssue{},
+		ParseFailures:   []model.AdminParseFailure{},
+		RecentMutations: []model.AdminTagMutation{},
+	}
+
+	syncRows, err := s.pool.Query(ctx, `
+		SELECT ss.package_id, p.canonical_coord, p.manifest_name, p.owner, p.repo, p.subpath,
+		       ss.last_http_status, ss.consecutive_failures, ss.last_error, ss.next_sync_at, ss.updated_at
+		FROM sync_state ss
+		JOIN packages p ON p.id = ss.package_id
+		WHERE ss.consecutive_failures > 0 OR ss.last_error <> ''
+		ORDER BY ss.consecutive_failures DESC, ss.updated_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return out, err
+	}
+	defer syncRows.Close()
+	for syncRows.Next() {
+		var it model.AdminSyncIssue
+		if err := syncRows.Scan(
+			&it.PackageID, &it.CanonicalCoord, &it.ManifestName, &it.Owner, &it.Repo, &it.Subpath,
+			&it.LastHTTPStatus, &it.ConsecutiveFailures, &it.LastError, &it.NextSyncAt, &it.UpdatedAt,
+		); err == nil {
+			out.SyncFailures = append(out.SyncFailures, it)
+		}
+	}
+
+	parseRows, err := s.pool.Query(ctx, `
+		SELECT p.id, p.canonical_coord, p.manifest_name, coalesce(v.git_ref, ''),
+		       coalesce(v.parse_error, ''), p.last_synced_at
+		FROM packages p
+		LEFT JOIN versions v ON v.id = p.latest_version_id
+		WHERE p.latest_caps_mode = 'parse_failed' OR v.parse_status = 'failed'
+		ORDER BY p.updated_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return out, err
+	}
+	defer parseRows.Close()
+	for parseRows.Next() {
+		var it model.AdminParseFailure
+		if err := parseRows.Scan(&it.PackageID, &it.CanonicalCoord, &it.ManifestName, &it.LatestRef, &it.ParseError, &it.LastSyncedAt); err == nil {
+			out.ParseFailures = append(out.ParseFailures, it)
+		}
+	}
+
+	mutRows, err := s.pool.Query(ctx, `
+		SELECT tm.id, tm.package_id, p.canonical_coord, p.manifest_name,
+		       tm.git_ref, tm.previous_sha, tm.new_sha, tm.detected_at
+		FROM tag_mutations tm
+		JOIN packages p ON p.id = tm.package_id
+		ORDER BY tm.detected_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return out, err
+	}
+	defer mutRows.Close()
+	for mutRows.Next() {
+		var it model.AdminTagMutation
+		if err := mutRows.Scan(
+			&it.ID, &it.PackageID, &it.CanonicalCoord, &it.ManifestName,
+			&it.GitRef, &it.PreviousSHA, &it.NewSHA, &it.DetectedAt,
+		); err == nil {
+			out.RecentMutations = append(out.RecentMutations, it)
+		}
+	}
+
+	return out, nil
 }

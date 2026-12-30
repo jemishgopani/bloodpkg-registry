@@ -37,6 +37,14 @@ func newFakeAdminStore() *fakeAdminStore {
 				ID:             "sub-1",
 				RepoURL:        "https://github.com/acme/demo",
 				CanonicalCoord: "github:acme/demo",
+				SubmitterEmail: "dev@example.com",
+				Status:         "queued",
+			},
+			"sub-2": {
+				ID:             "sub-2",
+				RepoURL:        "https://github.com/acme/spam",
+				CanonicalCoord: "github:acme/spam",
+				SubmitterEmail: "dev@example.com",
 				Status:         "queued",
 			},
 		},
@@ -156,15 +164,29 @@ func (f *fakeAdminStore) UpdateReportStatus(_ context.Context, id, status, note 
 	f.reportsMap[id] = r
 	return nil
 }
+func (f *fakeAdminStore) GetAdminSyncHealth(context.Context, int) (model.AdminSyncHealth, error) {
+	return model.AdminSyncHealth{
+		SyncFailures:    []model.AdminSyncIssue{{PackageID: "pkg-1", CanonicalCoord: "github:anomalyco/blood//pkg/ui", ConsecutiveFailures: 2, LastError: "502 bad gateway"}},
+		ParseFailures:   []model.AdminParseFailure{},
+		RecentMutations: []model.AdminTagMutation{},
+	}, nil
+}
 
 type otpCaptureMailer struct {
-	code   chan string
-	alerts chan mailer.ReportAlert
+	code      chan string
+	alerts    chan mailer.ReportAlert
+	decisions chan mailer.SubmissionDecision
 }
 
 func (o *otpCaptureMailer) Enabled() bool { return true }
 func (o *otpCaptureMailer) SendSubmissionConfirmation(context.Context, mailer.SubmissionConfirmation) (string, error) {
 	return "sub-mail", nil
+}
+func (o *otpCaptureMailer) SendSubmissionDecision(_ context.Context, msg mailer.SubmissionDecision) (string, error) {
+	if o.decisions != nil {
+		o.decisions <- msg
+	}
+	return "dec-mail", nil
 }
 func (o *otpCaptureMailer) SendAdminLoginCode(_ context.Context, _, code, _ string) (string, error) {
 	o.code <- code
@@ -179,7 +201,7 @@ func (o *otpCaptureMailer) SendReportAlert(_ context.Context, _ []string, msg ma
 
 func TestAdminAuthAndProtectedRoutes(t *testing.T) {
 	st := newFakeAdminStore()
-	mc := &otpCaptureMailer{code: make(chan string, 1), alerts: make(chan mailer.ReportAlert, 1)}
+	mc := &otpCaptureMailer{code: make(chan string, 1), alerts: make(chan mailer.ReportAlert, 1), decisions: make(chan mailer.SubmissionDecision, 1)}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfg := config.Config{
 		AdminEmails:        []string{"admin@bloodpkg.com"},
@@ -291,7 +313,34 @@ func TestAdminAuthAndProtectedRoutes(t *testing.T) {
 	if rec.Code != http.StatusOK || st.reportsMap["rep-1"].Status != "resolved" {
 		t.Fatalf("resolve report failed: code=%d status=%s", rec.Code, st.reportsMap["rep-1"].Status)
 	}
-	if st.audits < 5 {
+	// Reject submission sends decision email
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authReq(http.MethodPost, "/v1/admin/submissions/sub-2/reject", `{"internal_note":"missing package.blood"}`))
+	if rec.Code != http.StatusOK || st.submissions["sub-2"].Status != "rejected" {
+		t.Fatalf("reject failed: code=%d status=%s", rec.Code, st.submissions["sub-2"].Status)
+	}
+	select {
+	case dec := <-mc.decisions:
+		if dec.Decision != "rejected" || dec.Note != "missing package.blood" || dec.To != "dev@example.com" {
+			t.Fatalf("unexpected decision email: %+v", dec)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for decision email")
+	}
+
+	// Sync health route guard and authenticated fetch
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/admin/health", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on /v1/admin/health, got %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authReq(http.MethodGet, "/v1/admin/health", ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin sync health failed: code=%d", rec.Code)
+	}
+
+	if st.audits < 6 {
 		t.Fatalf("expected audit logs recorded, got %d", st.audits)
 	}
 }

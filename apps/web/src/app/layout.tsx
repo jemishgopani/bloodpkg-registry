@@ -36,17 +36,27 @@ export const metadata: Metadata = {
     template: "%s · bloodpkg",
   },
   description: DEFAULT_DESCRIPTION,
+  alternates: {
+    types: {
+      "application/atom+xml": [
+        { url: "/feed.xml", title: "bloodpkg — Recently updated Blood packages" },
+        { url: "/security/feed.xml", title: "bloodpkg — Tag mutation security feed" },
+      ],
+    },
+  },
   openGraph: {
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
     url: "/",
     siteName: SITE_NAME,
     type: "website",
+    images: [{ url: "/og", width: 1200, height: 630, alt: DEFAULT_TITLE }],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
+    images: ["/og"],
   },
 };
 

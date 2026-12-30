@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PackageCard } from "@/components/PackageCard";
 import { fetchPackages, fetchStats } from "@/lib/api";
-import { buildPageMetadata } from "@/lib/seo";
+import { buildPageMetadata, serializeJsonLd, SITE_URL } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "bloodpkg — Package index for Blood",
@@ -19,8 +19,26 @@ export default async function HomePage() {
     fetchPackages({ sort: "stars", limit: "12" }),
   ]);
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "bloodpkg",
+    url: SITE_URL,
+    description:
+      "Unofficial community package index for the Blood programming language.",
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${SITE_URL}/packages?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
+  };
+
   return (
     <div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
       <section className="bp-hero-wrap">
         <div className="bp-hero-pool" aria-hidden="true" />
 

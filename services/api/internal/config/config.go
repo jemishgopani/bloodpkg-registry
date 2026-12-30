@@ -38,7 +38,7 @@ func Load() Config {
 	return Config{
 		Port:            envInt("PORT", envInt("API_PORT", 8080)),
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
-		PublicBaseURL:   strings.TrimRight(envOr("PUBLIC_BASE_URL", "http://localhost:3000"), "/"),
+		PublicBaseURL:   strings.TrimRight(envOr("PUBLIC_BASE_URL", "https://bloodpkg.com"), "/"),
 		AllowedOrigins:  origins,
 		WorkerEnabled:   envBool("WORKER_ENABLED", true),
 		WorkerPollEvery: envDuration("WORKER_POLL_EVERY", 5*time.Second),
