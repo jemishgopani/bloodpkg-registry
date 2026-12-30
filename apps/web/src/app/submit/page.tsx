@@ -1,11 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { SubmitForm } from "@/components/SubmitForm";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "submit",
+export const metadata: Metadata = buildPageMetadata({
+  title: "Submit a package — bloodpkg",
   description:
-    "submit a public github repository containing package.blood for indexing on bloodpkg.com.",
-};
+    "Submit a public GitHub repository or monorepo subpath containing package.blood to be queued for indexing on bloodpkg.",
+  path: "/submit",
+});
 
 export default function SubmitPage() {
   return (
@@ -30,6 +33,9 @@ export default function SubmitPage() {
         </p>
         <Link href="/docs#security" className="bp-rail-link">
           how indexing works ↗
+        </Link>
+        <Link href="/packages" className="bp-rail-link">
+          browse indexed packages ↗
         </Link>
       </div>
       <div className="stack-lg">

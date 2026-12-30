@@ -175,6 +175,25 @@ export interface SearchResult {
   next_cursor?: string;
 }
 
+export interface IndexEntry {
+  coord: string;
+  name: string;
+  version: string;
+  ref: string;
+  sha: string;
+  caps_mode: CapsMode;
+  caps: string[];
+  has_ffi: boolean;
+  official: boolean;
+  stars: number;
+}
+
+export interface IndexSnapshot {
+  generated_at?: string;
+  schema: string;
+  packages: IndexEntry[];
+}
+
 export function getServerAPIBase(): string {
   return (process.env.BLOODPKG_API_URL || process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 }
@@ -190,6 +209,15 @@ export function packageHref(pkg: Pick<PackageSummary, "source_host" | "owner" | 
   return `${base}?subpath=${encodeURIComponent(pkg.subpath)}`;
 }
 
+const COORD_RE = /^([a-z0-9.-]+):([^/]+)\/([^/]+?)(?:\/\/(.+))?$/;
+
+export function coordToPackageHref(coord: string): string | null {
+  const match = COORD_RE.exec(coord.trim());
+  if (!match) return null;
+  const [, source_host, owner, repo, subpath = ""] = match;
+  return packageHref({ source_host, owner, repo, subpath });
+}
+
 async function fetchJSON<T>(url: string, revalidate = 60): Promise<T | null> {
   try {
     const res = await fetch(url, { next: { revalidate } });
@@ -203,6 +231,10 @@ async function fetchJSON<T>(url: string, revalidate = 60): Promise<T | null> {
 
 export async function fetchStats(): Promise<Stats | null> {
   return fetchJSON<Stats>(`${getServerAPIBase()}/v1/stats`, 60);
+}
+
+export async function fetchIndexSnapshot(): Promise<IndexSnapshot | null> {
+  return fetchJSON<IndexSnapshot>(`${getServerAPIBase()}/v1/index.json`, 3600);
 }
 
 export async function fetchPackages(query: Record<string, string | undefined>): Promise<SearchResult | null> {

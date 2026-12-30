@@ -11,8 +11,10 @@ import {
   fetchPackageDetail,
   fetchVersions,
   formatRelativeDate,
+  packageHref,
   safeExternalHref,
 } from "@/lib/api";
+import { buildCapsSummaryText, buildPageMetadata, truncateDescription } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -28,17 +30,24 @@ export async function generateMetadata({
   const pkg = await fetchPackageDetail(host, owner, repo, subpath);
   if (!pkg) {
     return {
-      title: "package not found",
-      description: "the requested blood package is not currently indexed on bloodpkg.com.",
+      title: { absolute: "Package not found — bloodpkg" },
+      description: "The requested Blood package is not currently indexed on bloodpkg.",
+      robots: { index: false, follow: true },
     };
   }
-  const cleanDesc = pkg.description
-    ? pkg.description.replace(/`([^`]+)`/g, "$1")
-    : `${pkg.manifest_name} (${pkg.canonical_coord}) — inspect package.blood, caps, native ffi, and sha-pinned install command.`;
-  return {
-    title: pkg.manifest_name,
-    description: cleanDesc.slice(0, 160),
-  };
+  const capsSummary = buildCapsSummaryText(pkg.latest_caps_mode, pkg.latest_caps, pkg.latest_has_ffi);
+  const cleanDesc = pkg.description ? pkg.description.replace(/`([^`]+)`/g, "$1") : "";
+  const description = truncateDescription(
+    cleanDesc
+      ? `${cleanDesc} (${pkg.canonical_coord}). ${capsSummary}`
+      : `${pkg.manifest_name} (${pkg.canonical_coord}) Blood package. ${capsSummary}`,
+  );
+  return buildPageMetadata({
+    title: `${pkg.manifest_name} — Blood package · bloodpkg`,
+    description,
+    path: packageHref(pkg),
+    type: "article",
+  });
 }
 
 export default async function PackageDetailPage({
@@ -65,6 +74,25 @@ export default async function PackageDetailPage({
       : `${pkg.repo_url}/tree/${pkg.latest_sha || pkg.default_branch}`,
   );
   const homeHref = safeExternalHref(pkg.homepage_url);
+  const capsSummaryText = buildCapsSummaryText(pkg.latest_caps_mode, pkg.latest_caps, pkg.latest_has_ffi);
+  const relatedFilterHref = pkg.latest_has_ffi
+    ? "/packages?ffi=true"
+    : pkg.latest_caps_mode === "empty_restricted"
+      ? "/packages?caps_mode=empty_restricted&ffi=false"
+      : pkg.latest_caps.length > 0
+        ? `/packages?cap=${encodeURIComponent(pkg.latest_caps[0])}`
+        : pkg.is_official
+          ? "/packages?official=true"
+          : "/packages";
+  const relatedFilterLabel = pkg.latest_has_ffi
+    ? "similar ffi packages"
+    : pkg.latest_caps_mode === "empty_restricted"
+      ? "more pure packages"
+      : pkg.latest_caps.length > 0
+        ? `more .${pkg.latest_caps[0]} packages`
+        : pkg.is_official
+          ? "more official packages"
+          : "browse packages";
 
   return (
     <div style={{ paddingBlockStart: "2rem" }}>
@@ -92,6 +120,12 @@ export default async function PackageDetailPage({
                 {pkg.description.replace(/`([^`]+)`/g, "$1")}
               </p>
             )}
+            <p className="small muted" style={{ margin: "0.2rem 0 0", maxInlineSize: "66ch", lineHeight: 1.6 }}>
+              caps summary: {capsSummaryText}{" "}
+              <Link href="/docs#security" className="bp-text-link">caps &amp; ffi guide</Link>
+              <span className="dim" aria-hidden="true"> · </span>
+              <Link href={relatedFilterHref} className="muted">{relatedFilterLabel}</Link>
+            </p>
           </div>
 
           <PackageDetailClient

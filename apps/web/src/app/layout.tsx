@@ -4,6 +4,7 @@ import Link from "next/link";
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getGAMeasurementId, getGTMId } from "@/lib/analytics";
+import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, SITE_NAME, SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
 const anton = Anton({
@@ -28,22 +29,24 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
-const siteURL = (process.env.NEXT_PUBLIC_SITE_URL || "https://bloodpkg.com").replace(/\/+$/, "");
-
 export const metadata: Metadata = {
-  metadataBase: new URL(siteURL),
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "bloodpkg.com — packages for blood",
-    template: "%s · bloodpkg.com",
+    default: DEFAULT_TITLE,
+    template: "%s · bloodpkg",
   },
-  description:
-    "unofficial community package index for the blood programming language — manifest parsing, caps inspection, native ffi checks, and sha-pinned provenance.",
+  description: DEFAULT_DESCRIPTION,
   openGraph: {
-    title: "bloodpkg.com — packages for blood",
-    description:
-      "transparent package index for blood with package.blood parsing, caps/ffi inspection, and sha-pinned provenance.",
-    siteName: "bloodpkg.com",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    url: "/",
+    siteName: SITE_NAME,
     type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
   },
 };
 

@@ -1,6 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PackageCard } from "@/components/PackageCard";
 import { fetchPackages, fetchStats } from "@/lib/api";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "bloodpkg — Package index for Blood",
+  description:
+    "Unofficial community package index for the Blood programming language. Discover packages from public Git repositories, inspect caps and native FFI usage, and copy SHA-pinned install commands.",
+  path: "/",
+});
 
 export const dynamic = "force-dynamic";
 

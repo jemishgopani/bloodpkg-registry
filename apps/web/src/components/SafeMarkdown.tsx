@@ -35,6 +35,12 @@ export function SafeMarkdown({ content }: { content: string }) {
               {children}
             </a>
           ),
+          // Demote README headings by one level so package pages keep strictly one <h1>.
+          h1: ({ children }) => <h2 className="md-h1">{children}</h2>,
+          h2: ({ children }) => <h3 className="md-h2">{children}</h3>,
+          h3: ({ children }) => <h4 className="md-h3">{children}</h4>,
+          h4: ({ children }) => <h5 className="md-h4">{children}</h5>,
+          h5: ({ children }) => <h6 className="md-h5">{children}</h6>,
         }}
       >
         {content}

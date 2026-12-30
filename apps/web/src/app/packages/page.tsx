@@ -1,12 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PackageCard } from "@/components/PackageCard";
 import { fetchPackages } from "@/lib/api";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "packages",
+export const metadata: Metadata = buildPageMetadata({
+  title: "Blood packages — bloodpkg",
   description:
-    "browse and filter indexed blood packages by capability (caps), native ffi usage, origin, license, and update recency.",
-};
+    "Browse and filter indexed Blood packages by declared capabilities (caps), native FFI usage, official or community origin, license, and commit recency.",
+  path: "/packages",
+});
 
 export const dynamic = "force-dynamic";
 
@@ -56,10 +59,15 @@ export default async function PackagesPage({
   return (
     <section className="bp-band bp-band-last" style={{ paddingBlockStart: "2.25rem" }}>
       <aside className="bp-rail stack-lg">
-        <div className="stack" style={{ gap: "0.4rem" }}>
-          <h1 className="bp-heading">FILTERS</h1>
+        <div className="stack" style={{ gap: "0.45rem" }}>
+          <h1 className="bp-heading">PACKAGES</h1>
           <p className="bp-rail-copy">
-            {result ? `${result.total} ${result.total === 1 ? "package" : "packages"} matched.` : "index unavailable."}
+            browse blood packages indexed from public git repositories. filter by declared capabilities (
+            <Link href="/docs#security" className="muted">caps</Link>), native ffi usage, and origin, or{" "}
+            <Link href="/submit" className="muted">submit a repository</Link>.
+          </p>
+          <p className="bp-rail-copy">
+            {result ? `${result.total.toLocaleString()} ${result.total === 1 ? "package" : "packages"} matched.` : "index unavailable."}
           </p>
         </div>
 
