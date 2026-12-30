@@ -29,7 +29,50 @@ type AdminDashboard struct {
 	PendingSubmissions int             `json:"pending_submissions"`
 	IndexedToday       int             `json:"indexed_today"`
 	OpenReports        int             `json:"open_reports"`
+	SyncFailureCount   int             `json:"sync_failure_count"`
+	ParseFailureCount  int             `json:"parse_failure_count"`
+	TagMutationCount   int             `json:"tag_mutation_count"`
 	RecentActivity     []AdminAuditLog `json:"recent_activity"`
+}
+
+type AdminSyncIssue struct {
+	PackageID           string     `json:"package_id"`
+	CanonicalCoord      string     `json:"canonical_coord"`
+	ManifestName        string     `json:"manifest_name"`
+	Owner               string     `json:"owner"`
+	Repo                string     `json:"repo"`
+	Subpath             string     `json:"subpath"`
+	LastHTTPStatus      int        `json:"last_http_status"`
+	ConsecutiveFailures int        `json:"consecutive_failures"`
+	LastError           string     `json:"last_error"`
+	NextSyncAt          *time.Time `json:"next_sync_at,omitempty"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+type AdminParseFailure struct {
+	PackageID      string     `json:"package_id"`
+	CanonicalCoord string     `json:"canonical_coord"`
+	ManifestName   string     `json:"manifest_name"`
+	LatestRef      string     `json:"latest_ref"`
+	ParseError     string     `json:"parse_error"`
+	LastSyncedAt   *time.Time `json:"last_synced_at,omitempty"`
+}
+
+type AdminTagMutation struct {
+	ID             string    `json:"id"`
+	PackageID      string    `json:"package_id"`
+	CanonicalCoord string    `json:"canonical_coord"`
+	ManifestName   string    `json:"manifest_name"`
+	GitRef         string    `json:"git_ref"`
+	PreviousSHA    string    `json:"previous_sha"`
+	NewSHA         string    `json:"new_sha"`
+	DetectedAt     time.Time `json:"detected_at"`
+}
+
+type AdminSyncHealth struct {
+	SyncFailures    []AdminSyncIssue    `json:"sync_failures"`
+	ParseFailures   []AdminParseFailure `json:"parse_failures"`
+	RecentMutations []AdminTagMutation  `json:"recent_mutations"`
 }
 
 type AdminSubmission struct {

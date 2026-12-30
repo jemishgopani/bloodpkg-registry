@@ -50,6 +50,7 @@ func (s *Server) mountAdminRoutes(r chi.Router) {
 			r.Get("/reports", s.handleAdminListReports)
 			r.Post("/reports/{id}/resolve", s.handleAdminResolveReport)
 			r.Post("/reports/{id}/dismiss", s.handleAdminDismissReport)
+			r.Get("/health", s.handleAdminSyncHealth)
 		})
 	})
 }
@@ -535,4 +536,15 @@ func (s *Server) updateAdminReport(w http.ResponseWriter, r *http.Request, targe
 		"note":   note,
 	})
 	writeJSON(w, http.StatusOK, "no-store", map[string]string{"status": targetStatus, "id": rep.ID})
+}
+
+func (s *Server) handleAdminSyncHealth(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	health, err := s.admin.GetAdminSyncHealth(r.Context(), limit)
+	if err != nil {
+		s.logger.Error("admin sync health failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to load sync health")
+		return
+	}
+	writeJSON(w, http.StatusOK, "no-store", health)
 }

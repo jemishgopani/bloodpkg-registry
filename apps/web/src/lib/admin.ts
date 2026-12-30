@@ -25,7 +25,50 @@ export interface AdminDashboard {
   pending_submissions: number;
   indexed_today: number;
   open_reports: number;
+  sync_failure_count: number;
+  parse_failure_count: number;
+  tag_mutation_count: number;
   recent_activity: AdminAuditLog[];
+}
+
+export interface AdminSyncIssue {
+  package_id: string;
+  canonical_coord: string;
+  manifest_name: string;
+  owner: string;
+  repo: string;
+  subpath: string;
+  last_http_status: number;
+  consecutive_failures: number;
+  last_error: string;
+  next_sync_at?: string;
+  updated_at: string;
+}
+
+export interface AdminParseFailure {
+  package_id: string;
+  canonical_coord: string;
+  manifest_name: string;
+  latest_ref: string;
+  parse_error: string;
+  last_synced_at?: string;
+}
+
+export interface AdminTagMutation {
+  id: string;
+  package_id: string;
+  canonical_coord: string;
+  manifest_name: string;
+  git_ref: string;
+  previous_sha: string;
+  new_sha: string;
+  detected_at: string;
+}
+
+export interface AdminSyncHealth {
+  sync_failures: AdminSyncIssue[];
+  parse_failures: AdminParseFailure[];
+  recent_mutations: AdminTagMutation[];
 }
 
 export interface AdminSubmission {

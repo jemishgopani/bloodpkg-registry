@@ -164,6 +164,13 @@ func (f *fakeAdminStore) UpdateReportStatus(_ context.Context, id, status, note 
 	f.reportsMap[id] = r
 	return nil
 }
+func (f *fakeAdminStore) GetAdminSyncHealth(context.Context, int) (model.AdminSyncHealth, error) {
+	return model.AdminSyncHealth{
+		SyncFailures:    []model.AdminSyncIssue{{PackageID: "pkg-1", CanonicalCoord: "github:anomalyco/blood//pkg/ui", ConsecutiveFailures: 2, LastError: "502 bad gateway"}},
+		ParseFailures:   []model.AdminParseFailure{},
+		RecentMutations: []model.AdminTagMutation{},
+	}, nil
+}
 
 type otpCaptureMailer struct {
 	code      chan string
@@ -319,6 +326,18 @@ func TestAdminAuthAndProtectedRoutes(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for decision email")
+	}
+
+	// Sync health route guard and authenticated fetch
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/admin/health", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on /v1/admin/health, got %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, authReq(http.MethodGet, "/v1/admin/health", ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("admin sync health failed: code=%d", rec.Code)
 	}
 
 	if st.audits < 6 {

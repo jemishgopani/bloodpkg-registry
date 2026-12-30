@@ -9,6 +9,7 @@ const ADMIN_LINKS = [
   { href: "/admin/submissions", label: "submissions" },
   { href: "/admin/reports", label: "reports" },
   { href: "/admin/packages", label: "packages" },
+  { href: "/admin/health", label: "sync health" },
 ];
 
 export function AdminShell({
