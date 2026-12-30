@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bloodpkg}
+      POSTGRES_USER: ${POSTGRES_USER:-bloodpkg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bloodpkg_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bloodpkg} -d ${POSTGRES_DB:-bloodpkg}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./services/api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      API_PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-bloodpkg}:${POSTGRES_PASSWORD:-bloodpkg_dev_password}@db:5432/${POSTGRES_DB:-bloodpkg}?sslmode=disable
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      WORKER_ENABLED: ${WORKER_ENABLED:-true}
+      SYNC_INTERVAL: ${SYNC_INTERVAL:-15m}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      IP_HASH_SALT: ${IP_HASH_SALT:-dev-only-salt}
+    ports:
+      - "8080:8080"
+
+  web:
+    build:
+      context: ./apps/web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      BLOODPKG_API_URL: http://api:8080
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:

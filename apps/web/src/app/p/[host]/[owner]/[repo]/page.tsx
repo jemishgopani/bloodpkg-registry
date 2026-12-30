@@ -1,0 +1,189 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CopySHAButton } from "@/components/CopySHAButton";
+import { InstallTabs } from "@/components/InstallTabs";
+import { PackageDetailClient } from "@/components/PackageDetailClient";
+import { ReportDialog } from "@/components/ReportDialog";
+import { CapsModeBadge, TrustFlagBadge } from "@/components/TrustBadges";
+import {
+  fetchDependents,
+  fetchPackageDetail,
+  fetchVersions,
+  formatRelativeDate,
+  safeExternalHref,
+} from "@/lib/api";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ host: string; owner: string; repo: string }>;
+  searchParams: Promise<{ subpath?: string }>;
+}): Promise<Metadata> {
+  const { host, owner, repo } = await params;
+  const { subpath } = await searchParams;
+  const pkg = await fetchPackageDetail(host, owner, repo, subpath);
+  if (!pkg) {
+    return {
+      title: "package not found",
+      description: "the requested blood package is not currently indexed on bloodpkg.com.",
+    };
+  }
+  const cleanDesc = pkg.description
+    ? pkg.description.replace(/`([^`]+)`/g, "$1")
+    : `${pkg.manifest_name} (${pkg.canonical_coord}) — inspect package.blood, caps, native ffi, and sha-pinned install command.`;
+  return {
+    title: pkg.manifest_name,
+    description: cleanDesc.slice(0, 160),
+  };
+}
+
+export default async function PackageDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ host: string; owner: string; repo: string }>;
+  searchParams: Promise<{ subpath?: string }>;
+}) {
+  const { host, owner, repo } = await params;
+  const { subpath } = await searchParams;
+
+  const [pkg, versionsData, depsData] = await Promise.all([
+    fetchPackageDetail(host, owner, repo, subpath),
+    fetchVersions(host, owner, repo, subpath),
+    fetchDependents(host, owner, repo, subpath),
+  ]);
+
+  if (!pkg) notFound();
+
+  const sourceHref = safeExternalHref(
+    pkg.subpath
+      ? `${pkg.repo_url}/tree/${pkg.latest_sha || pkg.default_branch}/${pkg.subpath}`
+      : `${pkg.repo_url}/tree/${pkg.latest_sha || pkg.default_branch}`,
+  );
+  const homeHref = safeExternalHref(pkg.homepage_url);
+
+  return (
+    <div style={{ paddingBlockStart: "2rem" }}>
+      <nav aria-label="Breadcrumb" className="small dim" style={{ marginBlockEnd: "1.65rem" }}>
+        <Link href="/packages" className="muted">packages</Link>
+        <span style={{ marginInline: "0.45rem" }}>/</span>
+        <span className="mono">{pkg.canonical_coord}</span>
+      </nav>
+
+      <div className="detail-grid">
+        <div className="stack-lg">
+          <div className="stack" style={{ gap: "0.55rem" }}>
+            <h1 className="detail-title">{pkg.manifest_name}</h1>
+            <div className="detail-coord">{pkg.canonical_coord}</div>
+            <div className="detail-badges">
+              {pkg.is_official && <span className="bp-stamp">official</span>}
+              {pkg.is_archived && <span className="bp-stamp bp-stamp-warn">archived</span>}
+              <CapsModeBadge mode={pkg.latest_caps_mode} hasFFI={pkg.latest_has_ffi} />
+              {pkg.trust_flags.map((f) => (
+                <TrustFlagBadge key={f.code} flag={f} />
+              ))}
+            </div>
+            {pkg.description && (
+              <p style={{ margin: "0.5rem 0 0", maxInlineSize: "66ch", color: "var(--bp-ink)", lineHeight: 1.7 }}>
+                {pkg.description.replace(/`([^`]+)`/g, "$1")}
+              </p>
+            )}
+          </div>
+
+          <PackageDetailClient
+            pkg={pkg}
+            versions={versionsData?.versions ?? []}
+            mutations={versionsData?.tag_mutations ?? pkg.tag_mutations ?? []}
+            dependents={depsData?.dependents ?? []}
+          />
+        </div>
+
+        <aside className="detail-side">
+          <section className="install-card" aria-label="Install package">
+            <h2 className="side-label">install</h2>
+            <InstallTabs
+              shaCommand={pkg.install_sha}
+              tagCommand={pkg.install_tag}
+              isOfficial={pkg.is_official}
+            />
+            <p className="bp-cue" style={{ margin: 0, fontSize: "0.78rem", lineHeight: 1.55 }}>
+              automatically indexed. review source, caps, and ffi before installing.
+            </p>
+          </section>
+
+          <section className="side-block" aria-label="Provenance">
+            <h2 className="side-label">provenance</h2>
+            <div className="meta-kv">
+              <div className="meta-row">
+                <span className="meta-k">stars</span>
+                <span className="meta-v">{pkg.stars.toLocaleString()}</span>
+              </div>
+              <div className="meta-row">
+                <span className="meta-k">forks</span>
+                <span className="meta-v">{pkg.forks.toLocaleString()}</span>
+              </div>
+              <div className="meta-row">
+                <span className="meta-k">latest ref</span>
+                <span className="meta-v mono">{pkg.latest_ref || "—"}</span>
+              </div>
+              <div className="meta-row">
+                <span className="meta-k">commit sha</span>
+                <span className="meta-v">
+                  {pkg.latest_sha ? <CopySHAButton sha={pkg.latest_sha} /> : "—"}
+                </span>
+              </div>
+              <div className="meta-row">
+                <span className="meta-k">last commit</span>
+                <span className="meta-v">{formatRelativeDate(pkg.last_commit_at)}</span>
+              </div>
+              <div className="meta-row">
+                <span className="meta-k">repo created</span>
+                <span className="meta-v">{pkg.repo_created_at ? pkg.repo_created_at.slice(0, 10) : "—"}</span>
+              </div>
+              <div className="meta-row">
+                <span className="meta-k">license</span>
+                <span className="meta-v">{pkg.license_spdx || "not detected"}</span>
+              </div>
+              <div className="meta-row">
+                <span className="meta-k">source</span>
+                <span className="meta-v">{pkg.discovery_source}</span>
+              </div>
+            </div>
+            <div className="stack" style={{ gap: "0.45rem" }}>
+              {sourceHref && (
+                <a href={sourceHref} target="_blank" rel="noreferrer" className="side-link">
+                  <span>view exact source on github</span>
+                  <span aria-hidden="true">↗</span>
+                </a>
+              )}
+              {homeHref && (
+                <a href={homeHref} target="_blank" rel="noreferrer" className="side-link">
+                  <span>homepage</span>
+                  <span aria-hidden="true">↗</span>
+                </a>
+              )}
+            </div>
+          </section>
+
+          <section className="side-block" aria-label="Moderation">
+            <h2 className="side-label">moderation</h2>
+            <p className="small muted" style={{ margin: 0, lineHeight: 1.6 }}>
+              flag a moved tag, malicious code, or misparsed manifest for review.
+            </p>
+            <div>
+              <ReportDialog
+                canonicalCoord={pkg.canonical_coord}
+                versionRef={pkg.latest_ref}
+                commitSHA={pkg.latest_sha}
+              />
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}

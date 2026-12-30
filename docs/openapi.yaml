@@ -1,0 +1,237 @@
+openapi: 3.1.0
+info:
+  title: Blood Package Registry API (bloodpkg.com)
+  version: 1.0.0
+  description: |
+    Public Phase 1 read and community-intake API for the unofficial Blood Package Registry.
+    Packages are identified by canonical Git coordinate (`github:owner/repo` or `github:owner/repo//subpath`).
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8080
+    description: Local development
+  - url: https://api.bloodpkg.com
+    description: Production (planned)
+paths:
+  /healthz:
+    get:
+      summary: Service and database health check
+      responses:
+        "200":
+          description: Healthy
+        "503":
+          description: Database unreachable
+  /metrics:
+    get:
+      summary: Prometheus text metrics
+      responses:
+        "200":
+          description: Plain-text metrics
+  /llms.txt:
+    get:
+      summary: Concise machine-readable registry guide for AI coding agents
+      responses:
+        "200":
+          description: Markdown/plain-text index summary
+  /v1/index.json:
+    get:
+      summary: Compact machine-readable catalog snapshot
+      responses:
+        "200":
+          description: Array of indexed packages with latest SHA and caps_mode
+  /v1/stats:
+    get:
+      summary: Aggregate registry statistics
+      responses:
+        "200":
+          description: Package, version, FFI, and trust counts
+  /v1/packages:
+    get:
+      summary: Search and filter indexed Blood packages
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: cap
+          schema: { type: string, example: "Net" }
+        - in: query
+          name: caps_mode
+          schema:
+            type: string
+            enum: [explicit_list, empty_restricted, omitted_all_local_none_fetched, parse_failed]
+        - in: query
+          name: official
+          schema: { type: boolean }
+        - in: query
+          name: ffi
+          schema: { type: boolean }
+        - in: query
+          name: license
+          schema: { type: string }
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [relevance, stars, updated, newest, name]
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 24 }
+        - in: query
+          name: cursor
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated list of package summaries
+  /v1/packages/{host}/{owner}/{repo}:
+    get:
+      summary: Retrieve full package detail, trust flags, and latest manifest metadata
+      parameters:
+        - in: path
+          name: host
+          required: true
+          schema: { type: string, example: github }
+        - in: path
+          name: owner
+          required: true
+          schema: { type: string, example: anomalyco }
+        - in: path
+          name: repo
+          required: true
+          schema: { type: string, example: blood }
+        - in: query
+          name: subpath
+          schema: { type: string, example: pkg/http }
+      responses:
+        "200":
+          description: Full package detail
+        "404":
+          description: Package not found
+  /v1/packages/{host}/{owner}/{repo}/versions:
+    get:
+      summary: List indexed versions and tag-mutation history
+      parameters:
+        - in: path
+          name: host
+          required: true
+          schema: { type: string }
+        - in: path
+          name: owner
+          required: true
+          schema: { type: string }
+        - in: path
+          name: repo
+          required: true
+          schema: { type: string }
+        - in: query
+          name: subpath
+          schema: { type: string }
+      responses:
+        "200":
+          description: Version list and mutations
+  /v1/packages/{host}/{owner}/{repo}/diff:
+    get:
+      summary: Diff capabilities, FFI metadata, and dependencies between two refs
+      parameters:
+        - in: path
+          name: host
+          required: true
+          schema: { type: string }
+        - in: path
+          name: owner
+          required: true
+          schema: { type: string }
+        - in: path
+          name: repo
+          required: true
+          schema: { type: string }
+        - in: query
+          name: from
+          required: true
+          schema: { type: string }
+        - in: query
+          name: to
+          required: true
+          schema: { type: string }
+        - in: query
+          name: subpath
+          schema: { type: string }
+      responses:
+        "200":
+          description: Structured capability/FFI/dependency diff
+        "400":
+          description: Missing query parameters
+        "404":
+          description: Package or version ref not found
+  /v1/packages/{host}/{owner}/{repo}/dependents:
+    get:
+      summary: List indexed packages depending on this package
+      parameters:
+        - in: path
+          name: host
+          required: true
+          schema: { type: string }
+        - in: path
+          name: owner
+          required: true
+          schema: { type: string }
+        - in: path
+          name: repo
+          required: true
+          schema: { type: string }
+        - in: query
+          name: subpath
+          schema: { type: string }
+      responses:
+        "200":
+          description: Reverse dependency summaries
+  /v1/submissions:
+    post:
+      summary: Submit a GitHub repository (or subpath) for indexing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo_url]
+              properties:
+                repo_url: { type: string, example: "https://github.com/owner/repo" }
+                subpath: { type: string }
+                note: { type: string }
+                turnstile_token: { type: string }
+      responses:
+        "202":
+          description: Submission queued
+        "400":
+          description: Invalid URL or Turnstile failure
+        "429":
+          description: Rate limited
+  /v1/reports:
+    post:
+      summary: Report a suspicious, compromised, or broken package
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [canonical_coord, reason]
+              properties:
+                canonical_coord: { type: string }
+                version_ref: { type: string }
+                commit_sha: { type: string }
+                reason:
+                  type: string
+                  enum: [malware, typosquatting, tag_tampering, broken_manifest, license_violation, other]
+                details: { type: string }
+                turnstile_token: { type: string }
+      responses:
+        "201":
+          description: Report recorded
+        "400":
+          description: Invalid payload
+        "404":
+          description: Target package not found
+        "429":
+          description: Rate limited
