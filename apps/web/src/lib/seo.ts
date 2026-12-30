@@ -8,6 +8,13 @@ export const DEFAULT_TITLE = "bloodpkg — Package index for Blood";
 export const DEFAULT_DESCRIPTION =
   "Unofficial community package index for the Blood programming language. Inspect package.blood manifests, capabilities (caps), native FFI status, and SHA-pinned commit provenance.";
 
+export const ATOM_FEED_ALTERNATES = {
+  "application/atom+xml": [
+    { url: "/feed.xml", title: "bloodpkg — Recently updated Blood packages" },
+    { url: "/security/feed.xml", title: "bloodpkg — Tag mutation security feed" },
+  ],
+};
+
 export function buildPageMetadata({
   title,
   description,
@@ -26,6 +33,7 @@ export function buildPageMetadata({
     description,
     alternates: {
       canonical: path,
+      types: ATOM_FEED_ALTERNATES,
     },
     openGraph: {
       title,
