@@ -508,13 +508,14 @@ func (s *PostgresStore) ListIndexEntries(ctx context.Context) ([]model.IndexEntr
 	return out, nil
 }
 
-func (s *PostgresStore) CreateSubmission(ctx context.Context, repoURL, coord, subpath, note, submitterHash string) (model.Submission, error) {
+func (s *PostgresStore) CreateSubmission(ctx context.Context, repoURL, coord, subpath, note, submitterEmail, submitterHash string) (model.Submission, error) {
 	var sub model.Submission
+	sub.SubmitterEmail = submitterEmail
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO submission_requests (repo_url, canonical_coord, subpath, note, submitter_hash, status)
-		VALUES ($1, $2, $3, $4, $5, 'queued')
+		INSERT INTO submission_requests (repo_url, canonical_coord, subpath, note, submitter_email, submitter_hash, status)
+		VALUES ($1, $2, $3, $4, $5, $6, 'queued')
 		RETURNING id, repo_url, canonical_coord, subpath, note, status, created_at
-	`, repoURL, coord, subpath, note, submitterHash).Scan(
+	`, repoURL, coord, subpath, note, submitterEmail, submitterHash).Scan(
 		&sub.ID, &sub.RepoURL, &sub.CanonicalCoord, &sub.Subpath, &sub.Note, &sub.Status, &sub.CreatedAt,
 	)
 	return sub, err

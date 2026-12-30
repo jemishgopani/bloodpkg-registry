@@ -19,6 +19,8 @@ type Config struct {
 	GitHubAPIBase   string
 	TurnstileSecret string
 	IPHashSalt      string
+	ResendAPIKey    string
+	ResendFrom      string
 }
 
 func Load() Config {
@@ -32,7 +34,7 @@ func Load() Config {
 	}
 
 	return Config{
-		Port:            envInt("API_PORT", 8080),
+		Port:            envInt("PORT", envInt("API_PORT", 8080)),
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		PublicBaseURL:   strings.TrimRight(envOr("PUBLIC_BASE_URL", "http://localhost:3000"), "/"),
 		AllowedOrigins:  origins,
@@ -43,6 +45,8 @@ func Load() Config {
 		GitHubAPIBase:   strings.TrimRight(envOr("GITHUB_API_BASE", "https://api.github.com"), "/"),
 		TurnstileSecret: os.Getenv("TURNSTILE_SECRET"),
 		IPHashSalt:      envOr("IP_HASH_SALT", "bloodpkg-dev-salt"),
+		ResendAPIKey:    strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		ResendFrom:      envOr("RESEND_FROM", "onboarding@resend.dev"),
 	}
 }
 

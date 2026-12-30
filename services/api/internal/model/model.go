@@ -241,7 +241,9 @@ type Submission struct {
 	CanonicalCoord string    `json:"canonical_coord"`
 	Subpath        string    `json:"subpath"`
 	Note           string    `json:"note"`
+	SubmitterEmail string    `json:"-"`
 	SubmitterHash  string    `json:"-"`
+	EmailQueued    bool      `json:"email_queued"`
 	Status         string    `json:"status"`
 	CreatedAt      time.Time `json:"created_at"`
 }

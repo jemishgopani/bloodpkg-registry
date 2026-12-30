@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Anton, Barlow_Condensed, IBM_Plex_Mono } from "next/font/google";
 import Link from "next/link";
+import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
 
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="color-scheme" content="dark" />
       </head>
       <body>
+        <GoogleAnalytics />
         {/* Subtle tactile paper/ink grain inspired by blood-lang.org */}
         <svg className="ink-grain-defs" aria-hidden="true" width="0" height="0">
           <defs>

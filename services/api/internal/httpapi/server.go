@@ -21,6 +21,7 @@ import (
 	"github.com/bloodpkg/bloodpkg/services/api/internal/config"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/db"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/jobs"
+	"github.com/bloodpkg/bloodpkg/services/api/internal/mailer"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/model"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/source"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/trust"
@@ -41,17 +42,23 @@ type Server struct {
 	store     db.Store
 	cfg       config.Config
 	logger    *slog.Logger
+	mailer    mailer.Mailer
 	limiter   *ipLimiter
 	requests  atomic.Int64
 	writeHits atomic.Int64
 	startedAt time.Time
 }
 
-func New(store db.Store, cfg config.Config, logger *slog.Logger) http.Handler {
+func New(store db.Store, cfg config.Config, logger *slog.Logger, mailClient ...mailer.Mailer) http.Handler {
+	var m mailer.Mailer = mailer.NoopMailer{}
+	if len(mailClient) > 0 && mailClient[0] != nil {
+		m = mailClient[0]
+	}
 	s := &Server{
 		store:     store,
 		cfg:       cfg,
 		logger:    logger,
+		mailer:    m,
 		limiter:   newIPLimiter(10, time.Minute),
 		startedAt: time.Now().UTC(),
 	}
@@ -363,6 +370,7 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		RepoURL        string `json:"repo_url"`
 		Subpath        string `json:"subpath"`
 		Note           string `json:"note"`
+		Email          string `json:"email"`
 		TurnstileToken string `json:"turnstile_token"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -371,6 +379,11 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 	}
 	if !s.verifyTurnstile(r.Context(), body.TurnstileToken, ip) {
 		writeError(w, http.StatusBadRequest, "captcha_failed", "bot verification failed")
+		return
+	}
+	email, err := mailer.ValidateEmail(body.Email)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_email", err.Error())
 		return
 	}
 	ref, err := source.ParseGitHubURL(body.RepoURL, body.Subpath)
@@ -384,7 +397,7 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 	}
 	coord := model.CanonicalCoord(ref.Host, ref.Owner, ref.Repo, ref.Subpath)
 	normalizedURL := fmt.Sprintf("https://github.com/%s/%s", ref.Owner, ref.Repo)
-	sub, err := s.store.CreateSubmission(r.Context(), normalizedURL, coord, ref.Subpath, note, s.hashIP(ip))
+	sub, err := s.store.CreateSubmission(r.Context(), normalizedURL, coord, ref.Subpath, note, email, s.hashIP(ip))
 	if err != nil {
 		s.logger.Error("create submission failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to queue submission")
@@ -397,6 +410,27 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		DiscoverySource: "submission",
 		SubmissionID:    sub.ID,
 	}, "submit:"+coord, time.Now().UTC())
+	if email != "" && s.mailer.Enabled() {
+		sub.EmailQueued = true
+		msg := mailer.SubmissionConfirmation{
+			To:             email,
+			SubmissionID:   sub.ID,
+			CanonicalCoord: coord,
+			RepoURL:        normalizedURL,
+			Subpath:        ref.Subpath,
+			PublicBaseURL:  s.cfg.PublicBaseURL,
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			emailID, sendErr := s.mailer.SendSubmissionConfirmation(ctx, msg)
+			if sendErr != nil {
+				s.logger.Warn("submission confirmation email failed", "submission_id", msg.SubmissionID, "err", sendErr)
+				return
+			}
+			s.logger.Info("submission confirmation email sent", "submission_id", msg.SubmissionID, "email_id", emailID)
+		}()
+	}
 	s.writeHits.Add(1)
 	writeJSON(w, http.StatusAccepted, "no-store", sub)
 }

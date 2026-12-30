@@ -1,0 +1,71 @@
+package mailer
+
+import (
+	"context"
+	"strings"
+	"testing"
+)
+
+func TestValidateEmail(t *testing.T) {
+	valid := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"  Dev@Example.COM ", "dev@example.com"},
+		{"user+tag@bloodpkg.com", "user+tag@bloodpkg.com"},
+	}
+	for _, tc := range valid {
+		got, err := ValidateEmail(tc.in)
+		if err != nil || got != tc.want {
+			t.Errorf("ValidateEmail(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
+		}
+	}
+
+	invalid := []string{
+		"not-an-email",
+		"Alice <alice@example.com>",
+		"bad@localhost",
+		"a@b.com\r\nBcc: evil@example.com",
+		strings.Repeat("a", 250) + "@example.com",
+	}
+	for _, in := range invalid {
+		if _, err := ValidateEmail(in); err == nil {
+			t.Errorf("expected error for %q, got nil", in)
+		}
+	}
+}
+
+func TestRenderStructureAndEscaping(t *testing.T) {
+	subject, htmlBody, textBody := RenderSubmissionConfirmation(SubmissionConfirmation{
+		To:             "dev@example.com",
+		SubmissionID:   "sub-1",
+		CanonicalCoord: "github:acme/<script>alert(1)</script>",
+		RepoURL:        `javascript:alert(1)`,
+		Subpath:        "pkg/<b>x</b>",
+		PublicBaseURL:  "https://bloodpkg.com",
+	})
+	if !strings.Contains(subject, "queued") {
+		t.Fatalf("unexpected subject: %s", subject)
+	}
+	if !strings.Contains(htmlBody, "Package queued for indexing") || !strings.Contains(htmlBody, "max-width:480px") || !strings.Contains(htmlBody, "Browse Index") {
+		t.Fatalf("missing required template content")
+	}
+	if strings.Contains(htmlBody, "<script>") || strings.Contains(htmlBody, "href=\"javascript:") || strings.Contains(htmlBody, "<b>x</b>") {
+		t.Fatalf("unsafe HTML or javascript href not neutralized: %s", htmlBody)
+	}
+	if !strings.Contains(textBody, "Subpath:       pkg/<b>x</b>") || !strings.Contains(textBody, "https://bloodpkg.com/packages") {
+		t.Fatalf("unexpected plain text body: %s", textBody)
+	}
+}
+
+func TestNoopMailerWhenKeyUnset(t *testing.T) {
+	m := NewResendMailer("", "")
+	if m.Enabled() {
+		t.Fatal("expected noop mailer when key is empty")
+	}
+	id, err := m.SendSubmissionConfirmation(context.Background(), SubmissionConfirmation{To: "dev@example.com"})
+	if err != nil || id != "" {
+		t.Fatalf("expected empty noop result, got (%q, %v)", id, err)
+	}
+}

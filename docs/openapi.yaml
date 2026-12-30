@@ -198,6 +198,7 @@ paths:
               properties:
                 repo_url: { type: string, example: "https://github.com/owner/repo" }
                 subpath: { type: string }
+                email: { type: string, format: email, description: "Optional email for confirmation via Resend (never exposed publicly)." }
                 note: { type: string }
                 turnstile_token: { type: string }
       responses:

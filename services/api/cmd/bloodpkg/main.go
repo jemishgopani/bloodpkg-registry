@@ -16,6 +16,7 @@ import (
 	"github.com/bloodpkg/bloodpkg/services/api/internal/db"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/httpapi"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/jobs"
+	"github.com/bloodpkg/bloodpkg/services/api/internal/mailer"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/parser"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/source"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -117,7 +118,9 @@ func main() {
 		}
 		st := db.NewPostgresStore(pool)
 		prov := source.NewGitHubProvider(cfg.GitHubAPIBase, cfg.GitHubToken)
-		handler := httpapi.New(st, cfg, logger)
+		mailClient := mailer.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFrom)
+		logger.Info("mailer configured", "enabled", mailClient.Enabled(), "from", cfg.ResendFrom)
+		handler := httpapi.New(st, cfg, logger, mailClient)
 
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()

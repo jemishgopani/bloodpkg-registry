@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { trackEvent } from "@/lib/analytics";
 
 export function CopySHAButton({ sha }: { sha: string }) {
   const [copied, setCopied] = useState(false);
@@ -8,6 +9,7 @@ export function CopySHAButton({ sha }: { sha: string }) {
   const onCopy = async () => {
     try {
       await navigator.clipboard.writeText(sha);
+      trackEvent("copy_commit_sha");
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {

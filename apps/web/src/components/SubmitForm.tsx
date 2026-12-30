@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { trackEvent } from "@/lib/analytics";
 import { getClientAPIBase } from "@/lib/api";
 
 export function SubmitForm() {
   const [repoURL, setRepoURL] = useState("");
   const [subpath, setSubpath] = useState("");
+  const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [status, setStatus] = useState<"idle" | "submitting" | "ok" | "err">("idle");
   const [message, setMessage] = useState("");
@@ -18,7 +20,7 @@ export function SubmitForm() {
       const res = await fetch(`${getClientAPIBase()}/v1/submissions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repo_url: repoURL, subpath, note }),
+        body: JSON.stringify({ repo_url: repoURL, subpath, email, note }),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
@@ -27,9 +29,17 @@ export function SubmitForm() {
         return;
       }
       setStatus("ok");
-      setMessage(`queued ${body?.canonical_coord || repoURL} for indexing. the worker will fetch and parse package.blood shortly.`);
+      trackEvent("submit_package", {
+        has_subpath: Boolean(subpath.trim()),
+        email_queued: Boolean(body?.email_queued),
+      });
+      const emailNote = body?.email_queued
+        ? " a confirmation email has been queued."
+        : "";
+      setMessage(`queued ${body?.canonical_coord || repoURL} for indexing.${emailNote}`);
       setRepoURL("");
       setSubpath("");
+      setEmail("");
       setNote("");
     } catch {
       setStatus("err");
@@ -58,6 +68,19 @@ export function SubmitForm() {
           placeholder="pkg/my_lib"
           value={subpath}
           onChange={(e) => setSubpath(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="email">email (optional, for submission confirmation)</label>
+        <input
+          id="email"
+          type="email"
+          className="input"
+          maxLength={254}
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
         />
       </div>
       <div className="field">

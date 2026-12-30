@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { trackEvent } from "@/lib/analytics";
 
 function splitInstallCommand(command: string): { verb: string; target: string; ref: string | null } {
   const m = command.match(/^(blood pkg add)\s+(\S+?)(@[0-9a-f]{20,40})?$/i);
@@ -15,6 +16,9 @@ export function CopyCommand({ label, command }: { label?: string; command: strin
   const onCopy = async () => {
     try {
       await navigator.clipboard.writeText(command);
+      trackEvent("copy_install_command", {
+        pinned_sha: ref !== null,
+      });
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {

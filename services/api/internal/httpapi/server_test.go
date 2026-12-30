@@ -14,6 +14,7 @@ import (
 
 	"github.com/bloodpkg/bloodpkg/services/api/internal/config"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/db"
+	"github.com/bloodpkg/bloodpkg/services/api/internal/mailer"
 	"github.com/bloodpkg/bloodpkg/services/api/internal/model"
 )
 
@@ -104,8 +105,8 @@ func (f *fakeStore) GetStats(context.Context) (model.Stats, error) {
 func (f *fakeStore) ListIndexEntries(context.Context) ([]model.IndexEntry, error) {
 	return []model.IndexEntry{}, nil
 }
-func (f *fakeStore) CreateSubmission(_ context.Context, u, c, sub, note, _ string) (model.Submission, error) {
-	return model.Submission{ID: "sub-1", RepoURL: u, CanonicalCoord: c, Subpath: sub, Note: note, Status: "queued"}, nil
+func (f *fakeStore) CreateSubmission(_ context.Context, u, c, sub, note, email, _ string) (model.Submission, error) {
+	return model.Submission{ID: "sub-1", RepoURL: u, CanonicalCoord: c, Subpath: sub, Note: note, SubmitterEmail: email, Status: "queued"}, nil
 }
 func (f *fakeStore) CreateReport(_ context.Context, c, vr, sha, reason, details, _ string) (model.Report, error) {
 	if _, ok := f.pkgs[c]; !ok {
@@ -132,11 +133,27 @@ func (f *fakeStore) FailJob(context.Context, int64, string, time.Duration) error
 	return nil
 }
 
+type fakeMailer struct {
+	sent chan mailer.SubmissionConfirmation
+}
+
+func (m *fakeMailer) Enabled() bool { return true }
+func (m *fakeMailer) SendSubmissionConfirmation(_ context.Context, msg mailer.SubmissionConfirmation) (string, error) {
+	m.sent <- msg
+	return "email-123", nil
+}
+
 func testHandler() (http.Handler, *fakeStore) {
+	h, fs, _ := testHandlerWithMailer()
+	return h, fs
+}
+
+func testHandlerWithMailer() (http.Handler, *fakeStore, *fakeMailer) {
 	fs := newFakeStore()
+	fm := &fakeMailer{sent: make(chan mailer.SubmissionConfirmation, 2)}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	cfg := config.Config{AllowedOrigins: []string{"http://localhost:3000"}, IPHashSalt: "salt"}
-	return New(fs, cfg, logger), fs
+	cfg := config.Config{AllowedOrigins: []string{"http://localhost:3000"}, PublicBaseURL: "https://bloodpkg.com", IPHashSalt: "salt"}
+	return New(fs, cfg, logger, fm), fs, fm
 }
 
 func TestAPIHealthSearchDetailDiffAndLLMsTxt(t *testing.T) {
@@ -196,5 +213,52 @@ func TestAPIHealthSearchDetailDiffAndLLMsTxt(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/reports", rep))
 	if rec.Code != http.StatusCreated || fs.reports != 1 {
 		t.Fatalf("expected 201 and 1 report, got %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSubmissionConfirmationEmail(t *testing.T) {
+	h, fs, fm := testHandlerWithMailer()
+
+	// Invalid email rejected
+	bad := bytes.NewBufferString(`{"repo_url":"https://github.com/acme/demo","email":"not-an-email"}`)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/submissions", bad))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid email, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Valid email queues confirmation and never echoes email address
+	good := bytes.NewBufferString(`{"repo_url":"https://github.com/acme/demo","subpath":"pkg/foo","email":"Dev@Example.com"}`)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/submissions", good))
+	if rec.Code != http.StatusAccepted || fs.jobs != 1 {
+		t.Fatalf("expected 202 and 1 job, got %d jobs=%d body=%s", rec.Code, fs.jobs, rec.Body.String())
+	}
+	if strings.Contains(strings.ToLower(rec.Body.String()), "dev@example.com") {
+		t.Fatalf("submission response leaked submitter email: %s", rec.Body.String())
+	}
+	var sub model.Submission
+	if err := json.Unmarshal(rec.Body.Bytes(), &sub); err != nil || !sub.EmailQueued {
+		t.Fatalf("expected email_queued=true, got %+v err=%v", sub, err)
+	}
+	select {
+	case msg := <-fm.sent:
+		if msg.To != "dev@example.com" || msg.CanonicalCoord != "github:acme/demo//pkg/foo" {
+			t.Fatalf("unexpected email payload: %+v", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for confirmation email")
+	}
+
+	// Empty email skips confirmation cleanly
+	noEmail := bytes.NewBufferString(`{"repo_url":"https://github.com/acme/noemail"}`)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/submissions", noEmail))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d", rec.Code)
+	}
+	var sub2 model.Submission
+	if err := json.Unmarshal(rec.Body.Bytes(), &sub2); err != nil || sub2.EmailQueued {
+		t.Fatalf("expected email_queued=false, got %+v err=%v", sub2, err)
 	}
 }

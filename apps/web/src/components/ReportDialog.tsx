@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { trackEvent } from "@/lib/analytics";
 import { getClientAPIBase } from "@/lib/api";
 
 const REASONS = [
@@ -80,6 +81,10 @@ export function ReportDialog({
         return;
       }
       setStatus("sent");
+      trackEvent("report_package", {
+        canonical_coord: canonicalCoord,
+        reason,
+      });
       setMessage("report recorded for maintainer triage.");
       setDetails("");
     } catch {

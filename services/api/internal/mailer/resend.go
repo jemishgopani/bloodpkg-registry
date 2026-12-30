@@ -1,0 +1,252 @@
+package mailer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"net/mail"
+	"net/url"
+	"strings"
+
+	"github.com/resend/resend-go/v4"
+)
+
+const DefaultFrom = "onboarding@resend.dev"
+
+type SubmissionConfirmation struct {
+	To             string
+	SubmissionID   string
+	CanonicalCoord string
+	RepoURL        string
+	Subpath        string
+	PublicBaseURL  string
+}
+
+type Mailer interface {
+	Enabled() bool
+	SendSubmissionConfirmation(ctx context.Context, msg SubmissionConfirmation) (string, error)
+}
+
+// ValidateEmail strictly validates a plain email address (rejecting display names and CRLF).
+func ValidateEmail(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if len(trimmed) > 254 {
+		return "", errors.New("email address is too long")
+	}
+	if strings.ContainsAny(trimmed, "\r\n") {
+		return "", errors.New("invalid email address")
+	}
+	addr, err := mail.ParseAddress(trimmed)
+	if err != nil || addr.Address != trimmed {
+		return "", errors.New("invalid email address")
+	}
+	parts := strings.Split(trimmed, "@")
+	if len(parts) != 2 || parts[0] == "" || !strings.Contains(parts[1], ".") {
+		return "", errors.New("invalid email address")
+	}
+	return strings.ToLower(trimmed), nil
+}
+
+func safeAbsoluteHTTPURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return ""
+	}
+	return u.String()
+}
+
+type NoopMailer struct{}
+
+func (NoopMailer) Enabled() bool { return false }
+
+func (NoopMailer) SendSubmissionConfirmation(context.Context, SubmissionConfirmation) (string, error) {
+	return "", nil
+}
+
+type ResendMailer struct {
+	client *resend.Client
+	from   string
+}
+
+func NewResendMailer(apiKey, from string) Mailer {
+	apiKey = strings.TrimSpace(apiKey)
+	if apiKey == "" {
+		return NoopMailer{}
+	}
+	from = strings.TrimSpace(from)
+	if from == "" {
+		from = DefaultFrom
+	}
+	return &ResendMailer{
+		client: resend.NewClient(apiKey),
+		from:   from,
+	}
+}
+
+func (m *ResendMailer) Enabled() bool { return true }
+
+func (m *ResendMailer) SendSubmissionConfirmation(ctx context.Context, msg SubmissionConfirmation) (string, error) {
+	to, err := ValidateEmail(msg.To)
+	if err != nil || to == "" {
+		return "", errors.New("valid recipient email is required")
+	}
+
+	subject, htmlBody, textBody := RenderSubmissionConfirmation(msg)
+	params := &resend.SendEmailRequest{
+		From:    m.from,
+		To:      []string{to},
+		Subject: subject,
+		Html:    htmlBody,
+		Text:    textBody,
+	}
+	sent, err := m.client.Emails.SendWithContext(ctx, params)
+	if err != nil {
+		return "", fmt.Errorf("resend send failed: %w", err)
+	}
+	return sent.Id, nil
+}
+
+// RenderSubmissionConfirmation builds an email-client-safe, inline-CSS, table-laid-out
+// dark confirmation email (~480px centered) with preheader text and a plain-text fallback.
+func RenderSubmissionConfirmation(msg SubmissionConfirmation) (subject, htmlBody, textBody string) {
+	subject = fmt.Sprintf("bloodpkg.com: queued %s for indexing", msg.CanonicalCoord)
+
+	base := safeAbsoluteHTTPURL(msg.PublicBaseURL)
+	if base == "" {
+		base = "https://bloodpkg.com"
+	}
+	base = strings.TrimRight(base, "/")
+	packagesURL := base + "/packages"
+	docsURL := base + "/docs"
+
+	escBase := html.EscapeString(base)
+	escCoord := html.EscapeString(msg.CanonicalCoord)
+	escRepoText := html.EscapeString(msg.RepoURL)
+	escID := html.EscapeString(msg.SubmissionID)
+	escPackagesURL := html.EscapeString(packagesURL)
+	escDocsURL := html.EscapeString(docsURL)
+
+	repoCell := fmt.Sprintf(`<span style="color:#eceae6;word-break:break-all;">%s</span>`, escRepoText)
+	if safeRepo := safeAbsoluteHTTPURL(msg.RepoURL); safeRepo != "" {
+		escRepoHref := html.EscapeString(safeRepo)
+		repoCell = fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer" style="color:#ff4258;text-decoration:underline;word-break:break-all;">%s</a>`, escRepoHref, escRepoText)
+	}
+
+	subpathRow := ""
+	subpathText := ""
+	if strings.TrimSpace(msg.Subpath) != "" {
+		escSub := html.EscapeString(msg.Subpath)
+		subpathRow = fmt.Sprintf(`
+                <tr>
+                  <td style="padding:10px 12px 10px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;vertical-align:top;white-space:nowrap;">Subpath</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;vertical-align:top;word-break:break-all;">%s</td>
+                </tr>`, escSub)
+		subpathText = fmt.Sprintf("Subpath:       %s\n", msg.Subpath)
+	}
+
+	preheader := html.EscapeString(fmt.Sprintf("Queued %s for indexing on bloodpkg.com (ID: %s).", msg.CanonicalCoord, msg.SubmissionID))
+
+	htmlBody = fmt.Sprintf(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <title>Package queued for indexing — bloodpkg.com</title>
+</head>
+<body style="margin:0;padding:0;background-color:#090909;color:#eceae6;-webkit-text-size-adjust:100%%;-ms-text-size-adjust:100%%;">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">
+    %s&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;
+  </div>
+  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;background-color:#090909;margin:0;padding:0;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%%;max-width:480px;background-color:#11100f;border:1px solid #2e2c2a;border-top:2px solid #ff4258;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;">
+          <tr>
+            <td style="padding:24px 24px 0 24px;">
+              <a href="%s" target="_blank" rel="noopener noreferrer" style="color:#ff4258;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;">BLOODPKG</a>
+              <span style="color:#615e59;font-size:11px;letter-spacing:0.06em;">&nbsp;/ index</span>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 24px 0 24px;">
+              <h1 style="margin:0;color:#ffffff;font-size:20px;line-height:1.3;font-weight:700;letter-spacing:-0.01em;">Package queued for indexing</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:12px 24px 0 24px;color:#b3afa8;font-size:13px;line-height:1.65;">
+              Your submission is in the crawl queue. Next, the indexer will fetch <code style="color:#e6d2a2;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;">package.blood</code>, resolve the latest Git tag or default branch commit SHA, and record declared <code style="color:#e6d2a2;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;">caps</code> and native <code style="color:#e6d2a2;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;">ffi</code> metadata. No package code is executed.
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 24px 0 24px;">
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;border-collapse:collapse;border-top:1px solid #2a2826;">
+                <tr>
+                  <td style="padding:10px 12px 10px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;vertical-align:top;white-space:nowrap;">Coordinate</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #22201e;color:#e6d2a2;font-size:12px;vertical-align:top;word-break:break-all;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 12px 10px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;vertical-align:top;white-space:nowrap;">Repository</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #22201e;font-size:12px;vertical-align:top;">%s</td>
+                </tr>%s
+                <tr>
+                  <td style="padding:10px 12px 10px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;vertical-align:top;white-space:nowrap;">Submission ID</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;vertical-align:top;word-break:break-all;">%s</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 24px 0 24px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" bgcolor="#ff4258" style="background-color:#ff4258;">
+                    <a href="%s" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;color:#090909;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;line-height:1;">Browse Index &rarr;</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 24px 24px 24px;">
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;border-top:1px solid #22201e;">
+                <tr>
+                  <td style="padding-top:14px;color:#706d67;font-size:11px;line-height:1.6;">
+                    Experimental unofficial package index for <a href="https://github.com/anomalyco/blood" target="_blank" rel="noopener noreferrer" style="color:#8c8882;text-decoration:underline;">anomalyco/blood</a>. Always inspect source code, caps, and native ffi before use. &middot; <a href="%s" target="_blank" rel="noopener noreferrer" style="color:#8c8882;text-decoration:underline;">Docs</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`, preheader, escBase, escCoord, repoCell, subpathRow, escID, escPackagesURL, escDocsURL)
+
+	textBody = fmt.Sprintf(
+		"BLOODPKG / index\n"+
+			"Package queued for indexing\n\n"+
+			"Your submission is in the crawl queue. Next, the indexer will fetch\n"+
+			"package.blood, resolve the latest Git tag or default branch commit SHA,\n"+
+			"and record declared caps and native ffi metadata. No package code is executed.\n\n"+
+			"Coordinate:    %s\n"+
+			"Repository:    %s\n"+
+			"%s"+
+			"Submission ID: %s\n\n"+
+			"Browse Index:  %s\n"+
+			"Docs:          %s\n\n"+
+			"--\n"+
+			"Experimental unofficial package index for anomalyco/blood.\n"+
+			"Always inspect source code, caps, and native ffi before use.\n",
+		msg.CanonicalCoord, msg.RepoURL, subpathText, msg.SubmissionID, packagesURL, docsURL,
+	)
+
+	return subject, htmlBody, textBody
+}
