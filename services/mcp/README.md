@@ -4,7 +4,30 @@ Read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server
 
 > **Experimental:** Unofficial community index for the Blood programming language (`anomalyco/blood`). Index-only — no package hosting, no package execution, no write/mutation tools, and no authentication required. Always inspect source code, `caps`, and native `ffi` before installing.
 
-## Requirements
+## Hosted MCP (No Local Setup)
+
+Use the publicly hosted, read-only Streamable HTTP endpoint directly:
+
+- **Endpoint:** `https://bloodpkg.com/mcp`
+- **Health check:** `https://bloodpkg.com/mcp/health`
+- **Setup guides:** [bloodpkg.com/agents](https://bloodpkg.com/agents#setup)
+
+### Operating the Hosted MCP
+
+The hosted handler lives in `apps/web/src/app/mcp/route.ts` (logic in `apps/web/src/lib/mcp.ts`) and health check in `apps/web/src/app/mcp/health/route.ts`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `BLOODPKG_API_URL` | `https://api.bloodpkg.com` | Upstream Go API base URL |
+| `NEXT_PUBLIC_SITE_URL` | `https://bloodpkg.com` | Canonical web URL for `page_url` links |
+| `MCP_RATE_LIMIT_PER_MIN` | `60` | Per-isolate fixed-window limit per hashed client key (max `600`) |
+
+- Only read-only `GET` requests are forwarded to `/v1/*`; no admin or write endpoints are exposed.
+- Request payloads are capped at `32 KB` and upstream requests time out after `10s` (`5s` for `/mcp/health`).
+- Error logs record only `{ svc, event, status, duration_ms }` — never raw IP addresses, headers, cookies, or secrets.
+- On Cloudflare Workers, the in-memory limiter is per-isolate; add a Cloudflare WAF Rate Limiting rule on `/mcp` for global edge enforcement.
+
+## Local Stdio MCP (Optional)
 
 - Node.js `>= 18` (zero external dependencies; no `npm install` needed)
 

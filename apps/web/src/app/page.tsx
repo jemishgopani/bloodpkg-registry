@@ -124,7 +124,7 @@ export default async function HomePage() {
             caps &amp; ffi semantics ↗
           </Link>
           <Link href="/agents" className="bp-rail-link">
-            agents &amp; mcp ↗
+            queryable by agents via mcp ↗
           </Link>
         </div>
         <div className="bp-why-grid">

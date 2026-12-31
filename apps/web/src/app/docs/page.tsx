@@ -74,7 +74,8 @@ export default function DocsPage() {
         <div className="stack small mono">
           {/* Raw text/JSON API route handlers intentionally use native anchors rather than RSC navigation. */}
           <div><a href="/llms.txt" className="bp-text-link">GET /llms.txt ↗</a> <span className="dim">— agent-ready summary</span></div>
-          <div><Link href="/agents" className="bp-text-link">/agents ↗</Link> <span className="dim">— coding agent guide &amp; read-only MCP server</span></div>
+          <div><Link href="/agents" className="bp-text-link">/agents ↗</Link> <span className="dim">— hosted MCP setup guides (Claude, Cursor, Continue, Windsurf)</span></div>
+          <div><a href="/mcp" className="bp-text-link">POST /mcp ↗</a> <span className="dim">— hosted read-only MCP endpoint (<a href="/mcp/health" className="muted">health</a>)</span></div>
           <div><a href="/feed.xml" className="bp-text-link">GET /feed.xml ↗</a> <span className="dim">— Atom feed (recently updated packages)</span></div>
           <div><a href="/security/feed.xml" className="bp-text-link">GET /security/feed.xml ↗</a> <span className="dim">— Atom watchfeed (tag mutations)</span></div>
           <div><a href="/v1/index.json" className="bp-text-link">GET /v1/index.json ↗</a> <span className="dim">— compact catalog snapshot</span></div>
