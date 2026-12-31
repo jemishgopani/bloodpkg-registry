@@ -7,7 +7,7 @@ import { buildPageMetadata, serializeJsonLd, SITE_URL } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
   title: "bloodpkg - Package index for Blood",
   description:
-    "Unofficial community package index for the Blood programming language. Inspect caps, native FFI, and commit SHA provenance before you install.",
+    "Unofficial package index for Blood. Inspect capabilities, native FFI, and commit-level provenance before you add a package.",
   path: "/",
 });
 
@@ -25,7 +25,7 @@ export default async function HomePage() {
     name: "bloodpkg",
     url: SITE_URL,
     description:
-      "Unofficial community package index for the Blood programming language. Inspect caps, native FFI, and commit SHA provenance before you install.",
+      "Unofficial package index for Blood. Inspect capabilities, native FFI, and commit-level provenance before you add a package.",
     potentialAction: {
       "@type": "SearchAction",
       target: `${SITE_URL}/packages?q={search_term_string}`,
@@ -55,21 +55,12 @@ export default async function HomePage() {
         </div>
 
         <p className="bp-hero-lead">
-          Transparent, provenance-first package index for Blood -{" "}
-          <span className="bp-hero-lead-break">
-            <Link href="/packages?caps_mode=empty_restricted&ffi=false" className="bp-stamp">
-              caps
-            </Link>
-            ,{" "}
-            <Link href="/packages?ffi=true" className="bp-stamp">
-              ffi
-            </Link>
-            , and{" "}
-            <Link href="/docs#security" className="bp-stamp">
-              commit sha
-            </Link>{" "}
-            before you install.
-          </span>
+          <strong style={{ color: "var(--bp-ink-bright)" }}>Caps. FFI. Commit SHA. Before you install.</strong>
+        </p>
+
+        <p className="bp-rail-copy" style={{ maxInlineSize: "62ch", marginBlockStart: "-0.35rem" }}>
+          Unofficial package index for Blood. Inspect capabilities, native FFI, and commit-level provenance before you
+          add a package.
         </p>
 
         <p className="bp-hero-warn">

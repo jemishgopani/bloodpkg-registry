@@ -6,7 +6,7 @@ export const SITE_NAME = "bloodpkg";
 
 export const DEFAULT_TITLE = "bloodpkg - Package index for Blood";
 export const DEFAULT_DESCRIPTION =
-  "Unofficial community package index for the Blood programming language. Inspect caps, native FFI, and commit SHA provenance before you install.";
+  "Unofficial package index for Blood. Inspect capabilities, native FFI, and commit-level provenance before you add a package.";
 
 export const ATOM_FEED_ALTERNATES = {
   "application/atom+xml": [

@@ -446,8 +446,40 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 			s.logger.Info("submission confirmation email sent", "submission_id", msg.SubmissionID, "email_id", emailID)
 		}
 	}
+	if recipients := s.adminNotifyRecipients(); s.mailer.Enabled() && len(recipients) > 0 {
+		alert := mailer.AdminSubmissionAlert{
+			SubmissionID:   sub.ID,
+			CanonicalCoord: coord,
+			RepoURL:        normalizedURL,
+			Subpath:        ref.Subpath,
+			SubmitterEmail: email,
+			Note:           note,
+			SubmittedAt:    sub.CreatedAt.UTC().Format("2006-01-02 15:04:05 UTC"),
+			PublicBaseURL:  s.cfg.PublicBaseURL,
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			id, sendErr := s.mailer.SendAdminSubmissionAlert(ctx, recipients, alert)
+			if sendErr != nil {
+				s.logger.Warn("admin submission alert email failed", "submission_id", alert.SubmissionID, "err", sendErr)
+				return
+			}
+			s.logger.Info("admin submission alert email sent", "submission_id", alert.SubmissionID, "email_id", id)
+		}()
+	}
 	s.writeHits.Add(1)
 	writeJSON(w, http.StatusAccepted, "no-store", sub)
+}
+
+func (s *Server) adminNotifyRecipients() []string {
+	if len(s.cfg.AdminNotifyEmails) > 0 {
+		return append([]string(nil), s.cfg.AdminNotifyEmails...)
+	}
+	if len(s.cfg.AdminEmails) > 0 {
+		return append([]string(nil), s.cfg.AdminEmails...)
+	}
+	return nil
 }
 
 func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
@@ -462,6 +494,7 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 		VersionRef     string `json:"version_ref"`
 		CommitSHA      string `json:"commit_sha"`
 		Reason         string `json:"reason"`
+		ReporterEmail  string `json:"reporter_email"`
 		Details        string `json:"details"`
 		TurnstileToken string `json:"turnstile_token"`
 	}
@@ -471,6 +504,11 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.verifyTurnstile(r.Context(), body.TurnstileToken, ip) {
 		writeError(w, http.StatusBadRequest, "captcha_failed", "bot verification failed")
+		return
+	}
+	reporterEmail, err := mailer.ValidateEmail(body.ReporterEmail)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_email", err.Error())
 		return
 	}
 	coord := strings.TrimSpace(body.CanonicalCoord)
@@ -493,17 +531,28 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to record report")
 		return
 	}
-	if s.mailer.Enabled() && len(s.cfg.AdminEmails) > 0 {
+	if recipients := s.adminNotifyRecipients(); s.mailer.Enabled() && len(recipients) > 0 {
+		pkgName := ""
+		pkgURL := strings.TrimRight(s.cfg.PublicBaseURL, "/") + "/packages"
+		if pkgDet, pkgErr := s.store.GetPackageByCoord(r.Context(), coord); pkgErr == nil {
+			pkgName = pkgDet.ManifestName
+			pkgURL = fmt.Sprintf("%s/p/%s/%s/%s", strings.TrimRight(s.cfg.PublicBaseURL, "/"), pkgDet.SourceHost, pkgDet.Owner, pkgDet.Repo)
+			if pkgDet.Subpath != "" {
+				pkgURL += "?subpath=" + url.QueryEscape(pkgDet.Subpath)
+			}
+		}
 		alert := mailer.ReportAlert{
 			ReportID:       rep.ID,
+			PackageName:    pkgName,
 			CanonicalCoord: coord,
+			PackageURL:     pkgURL,
 			VersionRef:     strings.TrimSpace(body.VersionRef),
 			CommitSHA:      strings.TrimSpace(body.CommitSHA),
 			Reason:         reason,
+			ReporterEmail:  reporterEmail,
 			Details:        details,
 			PublicBaseURL:  s.cfg.PublicBaseURL,
 		}
-		recipients := append([]string(nil), s.cfg.AdminEmails...)
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()

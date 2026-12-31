@@ -25,6 +25,7 @@ type Config struct {
 	ResendAPIKey       string
 	ResendFrom         string
 	AdminEmails        []string
+	AdminNotifyEmails  []string
 	AdminSessionSecret string
 }
 
@@ -56,6 +57,7 @@ func Load() Config {
 		ResendAPIKey:       strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
 		ResendFrom:         envOr("RESEND_FROM", "onboarding@resend.dev"),
 		AdminEmails:        parseEmailList(os.Getenv("ADMIN_EMAILS")),
+		AdminNotifyEmails:  parseEmailList(os.Getenv("ADMIN_NOTIFY_EMAIL")),
 		AdminSessionSecret: envOr("ADMIN_SESSION_SECRET", envOr("IP_HASH_SALT", "bloodpkg-dev-admin-secret")),
 	}
 }

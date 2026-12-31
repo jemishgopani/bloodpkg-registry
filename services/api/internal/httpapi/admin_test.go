@@ -198,6 +198,9 @@ func (o *otpCaptureMailer) SendReportAlert(_ context.Context, _ []string, msg ma
 	}
 	return "rep-mail", nil
 }
+func (o *otpCaptureMailer) SendAdminSubmissionAlert(context.Context, []string, mailer.AdminSubmissionAlert) (string, error) {
+	return "sub-alert-mail", nil
+}
 
 func TestAdminAuthAndProtectedRoutes(t *testing.T) {
 	st := newFakeAdminStore()

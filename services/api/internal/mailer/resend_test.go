@@ -73,21 +73,46 @@ func TestNoopMailerWhenKeyUnset(t *testing.T) {
 func TestRenderReportAlertEscaping(t *testing.T) {
 	subject, htmlBody, textBody := RenderReportAlert(ReportAlert{
 		ReportID:       "rep-1",
+		PackageName:    "bad",
 		CanonicalCoord: "github:acme/bad",
+		PackageURL:     "https://bloodpkg.com/p/github/acme/bad",
 		VersionRef:     "v1.0.0",
 		CommitSHA:      "deadbeef",
 		Reason:         "malware",
+		ReporterEmail:  "reporter@example.com",
 		Details:        "<script>alert(1)</script> suspicious exec",
 		PublicBaseURL:  "https://bloodpkg.com",
 	})
-	if !strings.Contains(subject, "malware") || !strings.Contains(subject, "github:acme/bad") {
+	if subject != "New package report - bloodpkg" {
 		t.Fatalf("unexpected subject: %s", subject)
 	}
-	if strings.Contains(htmlBody, "<script>") || !strings.Contains(htmlBody, "/admin/reports") {
-		t.Fatalf("report alert missing admin link or failed to escape details")
+	if strings.Contains(htmlBody, "<script>") || !strings.Contains(htmlBody, "/admin/reports") || !strings.Contains(htmlBody, "reporter@example.com") {
+		t.Fatalf("report alert missing admin/reporter fields or failed to escape details")
 	}
-	if !strings.Contains(textBody, "https://bloodpkg.com/admin/reports") {
-		t.Fatalf("plain-text report alert missing admin link")
+	if !strings.Contains(textBody, "https://bloodpkg.com/admin/reports") || !strings.Contains(textBody, "https://bloodpkg.com/p/github/acme/bad") {
+		t.Fatalf("plain-text report alert missing expected links")
+	}
+}
+
+func TestRenderAdminSubmissionAlert(t *testing.T) {
+	subj, htmlBody, textBody := RenderAdminSubmissionAlert(AdminSubmissionAlert{
+		SubmissionID:   "sub-1",
+		CanonicalCoord: "github:acme/demo//pkg/http",
+		RepoURL:        "https://github.com/acme/demo",
+		Subpath:        "pkg/http",
+		SubmitterEmail: "dev@example.com",
+		SubmittedAt:    "2026-12-31 03:15:00 UTC",
+		Note:           "<b>hello</b>",
+		PublicBaseURL:  "https://bloodpkg.com",
+	})
+	if subj != "New package submission - bloodpkg" {
+		t.Fatalf("unexpected subject: %s", subj)
+	}
+	if strings.Contains(htmlBody, "<b>hello</b>") || !strings.Contains(htmlBody, "/admin/submissions") || !strings.Contains(htmlBody, "https://github.com/acme/demo") {
+		t.Fatalf("submission alert missing links or failed to escape note")
+	}
+	if !strings.Contains(textBody, "pkg/http") || !strings.Contains(textBody, "dev@example.com") {
+		t.Fatalf("plain-text submission alert missing subpath or submitter email")
 	}
 }
 

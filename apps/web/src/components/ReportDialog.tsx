@@ -25,6 +25,7 @@ export function ReportDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [reason, setReason] = useState("malware");
+  const [reporterEmail, setReporterEmail] = useState("");
   const [details, setDetails] = useState("");
   const [status, setStatus] = useState<"idle" | "submitting" | "sent" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -71,6 +72,7 @@ export function ReportDialog({
           version_ref: versionRef,
           commit_sha: commitSHA,
           reason,
+          reporter_email: reporterEmail.trim(),
           details,
         }),
       });
@@ -86,6 +88,7 @@ export function ReportDialog({
         reason,
       });
       setMessage("report recorded for maintainer triage.");
+      setReporterEmail("");
       setDetails("");
     } catch {
       setStatus("error");
@@ -147,6 +150,19 @@ export function ReportDialog({
                     </option>
                   ))}
                 </select>
+              </div>
+              <div className="field">
+                <label htmlFor="report-email">email (optional, private - never shown publicly)</label>
+                <input
+                  id="report-email"
+                  type="email"
+                  className="input"
+                  maxLength={254}
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={reporterEmail}
+                  onChange={(e) => setReporterEmail(e.target.value)}
+                />
               </div>
               <div className="field">
                 <label htmlFor="report-details">details (optional, max 2,000 chars)</label>

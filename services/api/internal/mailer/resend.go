@@ -35,12 +35,26 @@ type SubmissionDecision struct {
 	PublicBaseURL  string
 }
 
+type AdminSubmissionAlert struct {
+	SubmissionID   string
+	CanonicalCoord string
+	RepoURL        string
+	Subpath        string
+	SubmitterEmail string
+	Note           string
+	SubmittedAt    string
+	PublicBaseURL  string
+}
+
 type ReportAlert struct {
 	ReportID       string
+	PackageName    string
 	CanonicalCoord string
+	PackageURL     string
 	VersionRef     string
 	CommitSHA      string
 	Reason         string
+	ReporterEmail  string
 	Details        string
 	PublicBaseURL  string
 }
@@ -49,6 +63,7 @@ type Mailer interface {
 	Enabled() bool
 	SendSubmissionConfirmation(ctx context.Context, msg SubmissionConfirmation) (string, error)
 	SendSubmissionDecision(ctx context.Context, msg SubmissionDecision) (string, error)
+	SendAdminSubmissionAlert(ctx context.Context, to []string, msg AdminSubmissionAlert) (string, error)
 	SendAdminLoginCode(ctx context.Context, to, code, publicBaseURL string) (string, error)
 	SendReportAlert(ctx context.Context, to []string, msg ReportAlert) (string, error)
 }
@@ -97,6 +112,10 @@ func (NoopMailer) SendSubmissionDecision(context.Context, SubmissionDecision) (s
 }
 
 func (NoopMailer) SendAdminLoginCode(context.Context, string, string, string) (string, error) {
+	return "", nil
+}
+
+func (NoopMailer) SendAdminSubmissionAlert(context.Context, []string, AdminSubmissionAlert) (string, error) {
 	return "", nil
 }
 
@@ -229,7 +248,7 @@ func RenderSubmissionDecision(msg SubmissionDecision) (subject, htmlBody, textBo
 	escBase := html.EscapeString(base)
 	escCTA := html.EscapeString(ctaURL)
 	escDocs := html.EscapeString(docsURL)
-	preheader := html.EscapeString(fmt.Sprintf("%s — %s", heading, msg.CanonicalCoord))
+	preheader := html.EscapeString(fmt.Sprintf("%s - %s", heading, msg.CanonicalCoord))
 
 	htmlBody = fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
@@ -237,7 +256,7 @@ func RenderSubmissionDecision(msg SubmissionDecision) (subject, htmlBody, textBo
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>%s — bloodpkg.com</title>
+  <title>%s - bloodpkg.com</title>
 </head>
 <body style="margin:0;padding:0;background-color:#090909;color:#eceae6;">
   <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">%s</div>
@@ -318,8 +337,147 @@ func (m *ResendMailer) SendReportAlert(ctx context.Context, to []string, msg Rep
 	return sent.Id, nil
 }
 
+func (m *ResendMailer) SendAdminSubmissionAlert(ctx context.Context, to []string, msg AdminSubmissionAlert) (string, error) {
+	recipients := make([]string, 0, len(to))
+	for _, raw := range to {
+		clean, err := ValidateEmail(raw)
+		if err != nil || clean == "" {
+			continue
+		}
+		recipients = append(recipients, clean)
+	}
+	if len(recipients) == 0 {
+		return "", errors.New("at least one valid recipient email is required")
+	}
+	subject, htmlBody, textBody := RenderAdminSubmissionAlert(msg)
+	params := &resend.SendEmailRequest{
+		From:    m.from,
+		To:      recipients,
+		Subject: subject,
+		Html:    htmlBody,
+		Text:    textBody,
+	}
+	sent, err := m.client.Emails.SendWithContext(ctx, params)
+	if err != nil {
+		return "", fmt.Errorf("resend send failed: %w", err)
+	}
+	return sent.Id, nil
+}
+
+func RenderAdminSubmissionAlert(msg AdminSubmissionAlert) (subject, htmlBody, textBody string) {
+	subject = "New package submission - bloodpkg"
+	base := safeAbsoluteHTTPURL(msg.PublicBaseURL)
+	if base == "" {
+		base = "https://bloodpkg.com"
+	}
+	base = strings.TrimRight(base, "/")
+	adminURL := base + "/admin/submissions"
+
+	escCoord := html.EscapeString(msg.CanonicalCoord)
+	escSubpath := html.EscapeString(msg.Subpath)
+	if strings.TrimSpace(msg.Subpath) == "" {
+		escSubpath = "(root)"
+	}
+	subpathText := msg.Subpath
+	if strings.TrimSpace(subpathText) == "" {
+		subpathText = "(root)"
+	}
+	submitterText := strings.TrimSpace(msg.SubmitterEmail)
+	if submitterText == "" {
+		submitterText = "(not provided)"
+	}
+	submittedText := strings.TrimSpace(msg.SubmittedAt)
+	if submittedText == "" {
+		submittedText = "(unknown)"
+	}
+
+	repoHTML := html.EscapeString(msg.RepoURL)
+	if safeRepo := safeAbsoluteHTTPURL(msg.RepoURL); safeRepo != "" {
+		escHref := html.EscapeString(safeRepo)
+		repoHTML = fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer" style="color:#ff4258;text-decoration:underline;word-break:break-all;">%s</a>`, escHref, html.EscapeString(msg.RepoURL))
+	}
+
+	noteBlockHTML := ""
+	noteBlockText := ""
+	if n := strings.TrimSpace(msg.Note); n != "" {
+		noteBlockHTML = fmt.Sprintf(`<div style="margin:16px 0 0;padding:12px;background:#090909;border:1px solid #2a2826;color:#d6d2cb;font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word;">%s</div>`, html.EscapeString(n))
+		noteBlockText = fmt.Sprintf("\nNote:\n%s\n", n)
+	}
+
+	escAdminURL := html.EscapeString(adminURL)
+	preheader := html.EscapeString(fmt.Sprintf("New package submission: %s", msg.CanonicalCoord))
+	htmlBody = fmt.Sprintf(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>New package submission - bloodpkg</title>
+</head>
+<body style="margin:0;padding:0;background-color:#090909;color:#eceae6;">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">%s</div>
+  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;background-color:#090909;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%%;max-width:480px;background-color:#11100f;border:1px solid #2e2c2a;border-top:2px solid #ff4258;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">
+          <tr>
+            <td style="padding:24px;">
+              <div style="color:#ff4258;font-size:13px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;margin-bottom:14px;">BLOODPKG <span style="color:#615e59;font-weight:400;">/ submissions</span></div>
+              <h1 style="margin:0 0 12px;color:#ffffff;font-size:18px;font-weight:700;">New package submission</h1>
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;border-collapse:collapse;border-top:1px solid #2a2826;">
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Coordinate</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#e6d2a2;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Repository</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;font-size:12px;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Subpath</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Submitter</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;word-break:break-all;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Submitted</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;">%s</td>
+                </tr>
+              </table>%s
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+                <tr>
+                  <td align="center" bgcolor="#ff4258" style="background-color:#ff4258;">
+                    <a href="%s" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;color:#090909;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;line-height:1;">Open Admin Queue &rarr;</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`, preheader, escCoord, repoHTML, escSubpath, html.EscapeString(submitterText), html.EscapeString(submittedText), noteBlockHTML, escAdminURL)
+
+	textBody = fmt.Sprintf(
+		"BLOODPKG / submissions\nNew package submission\n\n"+
+			"Coordinate:  %s\n"+
+			"Repository:  %s\n"+
+			"Subpath:     %s\n"+
+			"Submitter:   %s\n"+
+			"Submitted:   %s\n"+
+			"%s\n"+
+			"Admin queue: %s\n",
+		msg.CanonicalCoord, msg.RepoURL, subpathText, submitterText, submittedText, noteBlockText, adminURL,
+	)
+	return subject, htmlBody, textBody
+}
+
 func RenderReportAlert(msg ReportAlert) (subject, htmlBody, textBody string) {
-	subject = fmt.Sprintf("bloodpkg.com report [%s]: %s", msg.Reason, msg.CanonicalCoord)
+	subject = "New package report - bloodpkg"
 	base := safeAbsoluteHTTPURL(msg.PublicBaseURL)
 	if base == "" {
 		base = "https://bloodpkg.com"
@@ -327,17 +485,32 @@ func RenderReportAlert(msg ReportAlert) (subject, htmlBody, textBody string) {
 	base = strings.TrimRight(base, "/")
 	reportsURL := base + "/admin/reports"
 
+	pkgName := strings.TrimSpace(msg.PackageName)
+	if pkgName == "" {
+		pkgName = msg.CanonicalCoord
+	}
+	pkgURL := safeAbsoluteHTTPURL(msg.PackageURL)
+	if pkgURL == "" {
+		pkgURL = base + "/packages"
+	}
+	reporterText := strings.TrimSpace(msg.ReporterEmail)
+	if reporterText == "" {
+		reporterText = "(not provided)"
+	}
+
+	escName := html.EscapeString(pkgName)
 	escCoord := html.EscapeString(msg.CanonicalCoord)
 	escReason := html.EscapeString(msg.Reason)
 	escID := html.EscapeString(msg.ReportID)
+	escPkgURL := html.EscapeString(pkgURL)
 	escReportsURL := html.EscapeString(reportsURL)
 	refText := strings.TrimSpace(msg.VersionRef)
 	if refText == "" {
-		refText = "—"
+		refText = "-"
 	}
 	shaText := strings.TrimSpace(msg.CommitSHA)
 	if shaText == "" {
-		shaText = "—"
+		shaText = "-"
 	}
 	detailsText := strings.TrimSpace(msg.Details)
 	if detailsText == "" {
@@ -351,7 +524,7 @@ func RenderReportAlert(msg ReportAlert) (subject, htmlBody, textBody string) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Package report — bloodpkg.com</title>
+  <title>New package report - bloodpkg</title>
 </head>
 <body style="margin:0;padding:0;background-color:#090909;color:#eceae6;">
   <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">%s</div>
@@ -366,11 +539,19 @@ func RenderReportAlert(msg ReportAlert) (subject, htmlBody, textBody string) {
               <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;border-collapse:collapse;border-top:1px solid #2a2826;">
                 <tr>
                   <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Package</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#ffffff;font-size:12px;word-break:break-all;"><a href="%s" target="_blank" rel="noopener noreferrer" style="color:#ff4258;text-decoration:underline;">%s</a></td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Coordinate</td>
                   <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#e6d2a2;font-size:12px;word-break:break-all;">%s</td>
                 </tr>
                 <tr>
                   <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Reason</td>
                   <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#ff4258;font-size:12px;font-weight:700;">%s</td>
+                </tr>
+                <tr>
+                  <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Reporter</td>
+                  <td style="padding:9px 0;border-bottom:1px solid #22201e;color:#eceae6;font-size:12px;word-break:break-all;">%s</td>
                 </tr>
                 <tr>
                   <td style="padding:9px 12px 9px 0;border-bottom:1px solid #22201e;color:#8c8882;font-size:12px;white-space:nowrap;">Ref</td>
@@ -400,18 +581,21 @@ func RenderReportAlert(msg ReportAlert) (subject, htmlBody, textBody string) {
     </tr>
   </table>
 </body>
-</html>`, preheader, escCoord, escReason, html.EscapeString(refText), html.EscapeString(shaText), escID, html.EscapeString(detailsText), escReportsURL)
+</html>`, preheader, escPkgURL, escName, escCoord, escReason, html.EscapeString(reporterText), html.EscapeString(refText), html.EscapeString(shaText), escID, html.EscapeString(detailsText), escReportsURL)
 
 	textBody = fmt.Sprintf(
 		"BLOODPKG / moderation\nNew package report\n\n"+
-			"Package:    %s\n"+
-			"Reason:     %s\n"+
-			"Ref:        %s\n"+
-			"Commit SHA: %s\n"+
-			"Report ID:  %s\n\n"+
+			"Package:         %s\n"+
+			"Coordinate:      %s\n"+
+			"Reason:          %s\n"+
+			"Reporter:        %s\n"+
+			"Ref:             %s\n"+
+			"Commit SHA:      %s\n"+
+			"Report ID:       %s\n"+
+			"Package page:    %s\n\n"+
 			"Details:\n%s\n\n"+
 			"Review in Admin: %s\n",
-		msg.CanonicalCoord, msg.Reason, refText, shaText, msg.ReportID, detailsText, reportsURL,
+		pkgName, msg.CanonicalCoord, msg.Reason, reporterText, refText, shaText, msg.ReportID, pkgURL, detailsText, reportsURL,
 	)
 	return subject, htmlBody, textBody
 }
@@ -431,7 +615,7 @@ func RenderAdminLoginCode(code, publicBaseURL string) (subject, htmlBody, textBo
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Admin login code — bloodpkg.com</title>
+  <title>Admin login code - bloodpkg.com</title>
 </head>
 <body style="margin:0;padding:0;background-color:#090909;color:#eceae6;">
   <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="width:100%%;background-color:#090909;">
@@ -504,7 +688,7 @@ func RenderSubmissionConfirmation(msg SubmissionConfirmation) (subject, htmlBody
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="supported-color-schemes" content="dark">
-  <title>Package queued for indexing — bloodpkg.com</title>
+  <title>Package queued for indexing - bloodpkg.com</title>
 </head>
 <body style="margin:0;padding:0;background-color:#090909;color:#eceae6;-webkit-text-size-adjust:100%%;-ms-text-size-adjust:100%%;">
   <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">
