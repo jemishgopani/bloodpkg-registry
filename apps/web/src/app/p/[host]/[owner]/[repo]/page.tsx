@@ -272,6 +272,12 @@ export default async function PackageDetailPage({
                 <span className="meta-k">last commit</span>
                 <span className="meta-v">{formatRelativeDate(pkg.last_commit_at)}</span>
               </div>
+              {pkg.last_checked_at && (
+                <div className="meta-row">
+                  <span className="meta-k">last checked</span>
+                  <span className="meta-v">{formatRelativeDate(pkg.last_checked_at)}</span>
+                </div>
+              )}
               <div className="meta-row">
                 <span className="meta-k">repo created</span>
                 <span className="meta-v">{pkg.repo_created_at ? pkg.repo_created_at.slice(0, 10) : "—"}</span>

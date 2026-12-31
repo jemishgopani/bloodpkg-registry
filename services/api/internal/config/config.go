@@ -14,7 +14,10 @@ type Config struct {
 	AllowedOrigins  []string
 	WorkerEnabled   bool
 	WorkerPollEvery time.Duration
+	SyncEnabled     bool
 	SyncInterval    time.Duration
+	SyncBatchSize   int
+	SyncPollEvery   time.Duration
 	GitHubToken     string
 	GitHubAPIBase   string
 	TurnstileSecret    string
@@ -42,7 +45,10 @@ func Load() Config {
 		AllowedOrigins:  origins,
 		WorkerEnabled:   envBool("WORKER_ENABLED", true),
 		WorkerPollEvery: envDuration("WORKER_POLL_EVERY", 5*time.Second),
+		SyncEnabled:     envBool("SYNC_ENABLED", true),
 		SyncInterval:    envDuration("SYNC_INTERVAL", 6*time.Hour),
+		SyncBatchSize:   clampInt(envInt("SYNC_BATCH_SIZE", 10), 1, 100),
+		SyncPollEvery:   envDuration("SYNC_POLL_EVERY", 10*time.Minute),
 		GitHubToken:     os.Getenv("GITHUB_TOKEN"),
 		GitHubAPIBase:   strings.TrimRight(envOr("GITHUB_API_BASE", "https://api.github.com"), "/"),
 		TurnstileSecret:    os.Getenv("TURNSTILE_SECRET"),
@@ -108,4 +114,14 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return d
+}
+
+func clampInt(v, minVal, maxVal int) int {
+	if v < minVal {
+		return minVal
+	}
+	if v > maxVal {
+		return maxVal
+	}
+	return v
 }

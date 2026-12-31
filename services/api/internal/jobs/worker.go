@@ -64,6 +64,385 @@ func (r *Runner) Start(ctx context.Context, pollEvery time.Duration) {
 	}
 }
 
+type SyncOptions struct {
+	Limit      int
+	Coordinate string
+	Force      bool
+	Interval   time.Duration
+}
+
+type SyncReport struct {
+	Checked     int  `json:"checked"`
+	Updated     int  `json:"updated"`
+	Unchanged   int  `json:"unchanged"`
+	Errors      int  `json:"errors"`
+	Missing     int  `json:"missing"`
+	RateLimited bool `json:"rate_limited"`
+}
+
+func (r *Runner) StartAutoSync(ctx context.Context, pollEvery time.Duration, batchSize int, interval time.Duration) {
+	if pollEvery <= 0 {
+		pollEvery = 10 * time.Minute
+	}
+	if batchSize <= 0 {
+		batchSize = 10
+	}
+	if interval <= 0 {
+		interval = 6 * time.Hour
+	}
+	r.logger.Info("auto-sync scheduler started", "poll_every", pollEvery.String(), "batch_size", batchSize, "interval", interval.String())
+	ticker := time.NewTicker(pollEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			r.logger.Info("auto-sync scheduler stopped")
+			return
+		case <-ticker.C:
+			rep, err := r.SyncBatch(ctx, SyncOptions{Limit: batchSize, Interval: interval})
+			if err != nil {
+				r.logger.Warn("auto-sync batch error", "err", err)
+				continue
+			}
+			if rep.Checked > 0 || rep.Errors > 0 || rep.RateLimited {
+				r.logger.Info("auto-sync batch complete",
+					"checked", rep.Checked,
+					"updated", rep.Updated,
+					"unchanged", rep.Unchanged,
+					"missing", rep.Missing,
+					"errors", rep.Errors,
+					"rate_limited", rep.RateLimited,
+				)
+			}
+		}
+	}
+}
+
+// SyncBatch checks due packages (or a single coordinate), skipping manifest fetches when the
+// upstream commit SHA is unchanged. One failing repo never aborts the rest of the batch.
+func (r *Runner) SyncBatch(ctx context.Context, opts SyncOptions) (SyncReport, error) {
+	var rep SyncReport
+	if opts.Interval <= 0 {
+		opts.Interval = 6 * time.Hour
+	}
+	if opts.Limit <= 0 {
+		opts.Limit = 10
+	}
+
+	var targets []db.SyncTarget
+	if coord := strings.TrimSpace(opts.Coordinate); coord != "" {
+		t, err := r.store.GetSyncTargetByCoord(ctx, coord)
+		if err != nil {
+			return rep, err
+		}
+		targets = []db.SyncTarget{t}
+	} else {
+		list, err := r.store.ListDueSyncTargets(ctx, opts.Limit, opts.Force)
+		if err != nil {
+			return rep, err
+		}
+		targets = list
+	}
+
+	for _, t := range targets {
+		if ctx.Err() != nil {
+			break
+		}
+		rep.Checked++
+		status, err := r.syncOneTarget(ctx, t, opts.Force, opts.Interval)
+		switch status {
+		case "ok":
+			rep.Updated++
+		case "unchanged":
+			rep.Unchanged++
+		case "missing":
+			rep.Missing++
+			r.logger.Warn("sync target missing", "coord", t.CanonicalCoord, "err", err)
+		default:
+			rep.Errors++
+			r.logger.Warn("sync target failed", "coord", t.CanonicalCoord, "err", err)
+			if errors.Is(err, source.ErrRateLimited) {
+				rep.RateLimited = true
+				return rep, nil
+			}
+		}
+	}
+	return rep, nil
+}
+
+func (r *Runner) syncOneTarget(ctx context.Context, t db.SyncTarget, force bool, interval time.Duration) (string, error) {
+	now := time.Now().UTC()
+	nextOK := now.Add(interval)
+	nextErr := now.Add(30 * time.Minute)
+	nextRateLimit := now.Add(15 * time.Minute)
+
+	etag := t.ETag
+	if force {
+		etag = ""
+	}
+	meta, err := r.provider.FetchRepo(ctx, t.Owner, t.Repo, etag)
+	if errors.Is(err, source.ErrNotModified) && !force {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "unchanged",
+			CommitSHA:  t.LatestSHA,
+			ETag:       meta.ETag,
+			HTTPStatus: meta.HTTPStatus,
+			NextSyncAt: nextOK,
+		})
+		return "unchanged", nil
+	}
+	if errors.Is(err, source.ErrNotFound) {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "missing",
+			HTTPStatus: meta.HTTPStatus,
+			ErrorMsg:   "repository not found on GitHub",
+			NextSyncAt: now.Add(24 * time.Hour),
+		})
+		return "missing", err
+	}
+	if errors.Is(err, source.ErrRateLimited) {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "error",
+			HTTPStatus: meta.HTTPStatus,
+			ErrorMsg:   "GitHub rate limit reached; backing off",
+			NextSyncAt: nextRateLimit,
+		})
+		return "error", err
+	}
+	if err != nil {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "error",
+			HTTPStatus: meta.HTTPStatus,
+			ErrorMsg:   err.Error(),
+			NextSyncAt: nextErr,
+		})
+		return "error", err
+	}
+
+	if meta.DefaultBranch == "" {
+		meta.DefaultBranch = firstNonEmpty(t.DefaultBranch, "main")
+	}
+
+	tags, tagErr := r.provider.FetchTags(ctx, t.Owner, t.Repo, 5)
+	if errors.Is(tagErr, source.ErrRateLimited) {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "error",
+			ErrorMsg:   "GitHub rate limit reached while fetching tags",
+			NextSyncAt: nextRateLimit,
+		})
+		return "error", tagErr
+	}
+
+	gitRef := meta.DefaultBranch
+	commitSHA := ""
+	versionLabel := meta.DefaultBranch
+	if len(tags) > 0 {
+		gitRef = tags[0].Name
+		commitSHA = tags[0].CommitSHA
+		versionLabel = tags[0].Name
+	} else {
+		headSHA, headErr := r.provider.ResolveBranchHead(ctx, t.Owner, t.Repo, meta.DefaultBranch)
+		if errors.Is(headErr, source.ErrRateLimited) {
+			_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+				PackageID:  t.PackageID,
+				Status:     "error",
+				ErrorMsg:   "GitHub rate limit reached while resolving branch HEAD",
+				NextSyncAt: nextRateLimit,
+			})
+			return "error", headErr
+		}
+		if headErr != nil {
+			_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+				PackageID:  t.PackageID,
+				Status:     "error",
+				ErrorMsg:   headErr.Error(),
+				NextSyncAt: nextErr,
+			})
+			return "error", headErr
+		}
+		commitSHA = headSHA
+	}
+
+	// Fast path: skip manifest/README fetch and parsing when commit SHA has not changed.
+	if !force && t.LatestSHA != "" && commitSHA == t.LatestSHA {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "unchanged",
+			CommitSHA:  commitSHA,
+			ETag:       meta.ETag,
+			HTTPStatus: meta.HTTPStatus,
+			NextSyncAt: nextOK,
+		})
+		return "unchanged", nil
+	}
+
+	subpath := strings.Trim(t.Subpath, "/")
+	manifestPath := "package.blood"
+	readmePath := "README.md"
+	if subpath != "" {
+		manifestPath = path.Join(subpath, "package.blood")
+		readmePath = path.Join(subpath, "README.md")
+	}
+
+	raw, err := r.provider.FetchFile(ctx, t.Owner, t.Repo, commitSHA, manifestPath)
+	if errors.Is(err, source.ErrNotFound) {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "missing",
+			CommitSHA:  commitSHA,
+			ErrorMsg:   fmt.Sprintf("%s missing at commit %s", manifestPath, commitSHA[:min(12, len(commitSHA))]),
+			NextSyncAt: now.Add(24 * time.Hour),
+		})
+		return "missing", err
+	}
+	if errors.Is(err, source.ErrRateLimited) {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "error",
+			ErrorMsg:   "GitHub rate limit reached while fetching manifest",
+			NextSyncAt: nextRateLimit,
+		})
+		return "error", err
+	}
+	if err != nil {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "error",
+			ErrorMsg:   err.Error(),
+			NextSyncAt: nextErr,
+		})
+		return "error", err
+	}
+
+	if err := r.upsertParsedManifest(ctx, t.Owner, t.Repo, subpath, raw, readmePath, meta, gitRef, commitSHA, versionLabel, firstNonEmpty(t.DiscoverySource, "scheduled_sync")); err != nil {
+		_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+			PackageID:  t.PackageID,
+			Status:     "error",
+			CommitSHA:  commitSHA,
+			ErrorMsg:   err.Error(),
+			NextSyncAt: nextErr,
+		})
+		return "error", err
+	}
+	_ = r.store.RecordSyncOutcome(ctx, db.SyncOutcome{
+		PackageID:  t.PackageID,
+		Status:     "ok",
+		CommitSHA:  commitSHA,
+		ETag:       meta.ETag,
+		HTTPStatus: meta.HTTPStatus,
+		Changed:    true,
+		NextSyncAt: nextOK,
+	})
+	return "ok", nil
+}
+
+func (r *Runner) upsertParsedManifest(
+	ctx context.Context,
+	owner, repo, subpath, raw, readmePath string,
+	meta source.RepoMetadata,
+	gitRef, commitSHA, versionLabel, discoverySource string,
+) error {
+	isOfficial := owner == "anomalyco" && repo == "blood"
+	pp := parser.ParsePackage(raw)
+	name := pp.Name
+	if name == "" {
+		if subpath != "" {
+			name = path.Base(subpath)
+		} else {
+			name = repo
+		}
+	}
+	desc := pp.Description
+	if desc == "" {
+		desc = meta.Description
+	}
+	readme := ""
+	if rm, err := r.provider.FetchFile(ctx, owner, repo, commitSHA, readmePath); err == nil {
+		if len(rm) > 128*1024 {
+			rm = rm[:128*1024]
+		}
+		readme = rm
+	} else {
+		readmePath = ""
+	}
+
+	allDeps := make([]model.Dependency, 0, len(pp.Deps)+len(pp.TestDeps))
+	for _, d := range pp.Deps {
+		if d.SourceKind == "workspace" && isOfficial {
+			d.DepCoord = model.CanonicalCoord("github", owner, repo, path.Join("pkg", strings.ReplaceAll(d.DepName, ".", "/")))
+		}
+		allDeps = append(allDeps, d)
+	}
+	allDeps = append(allDeps, pp.TestDeps...)
+
+	vLabel := versionLabel
+	if pp.Version != "" {
+		vLabel = pp.Version
+	}
+	ver := model.VersionRecord{
+		VersionLabel:          vLabel,
+		GitRef:                gitRef,
+		ResolvedCommitSHA:     commitSHA,
+		PublishedAt:           meta.PushedAt,
+		EntryPoint:            pp.Entry,
+		SrcDir:                pp.Src,
+		ManifestSchemaVersion: pp.SchemaVersion,
+		ParseStatus:           pp.Status,
+		ParseError:            pp.Error,
+		DocWarnings:           pp.DocWarnings,
+		UnloadedGlobs:         pp.Unloaded,
+		RawManifest:           raw,
+		ManifestSHA256:        pp.SHA256,
+		CapsMode:              pp.CapsMode,
+		RuntimeCaps:           pp.Caps,
+		TestCaps:              pp.TestCaps,
+		HasFFI:                pp.FFI.Enabled,
+		FFISummary:            pp.FFI,
+		Dependencies:          allDeps,
+		Grants:                pp.Grants,
+	}
+	snap := model.PackageSnapshot{
+		CanonicalCoord:  model.CanonicalCoord("github", owner, repo, subpath),
+		SourceHost:      "github",
+		Owner:           owner,
+		Repo:            repo,
+		Subpath:         subpath,
+		ManifestName:    name,
+		Description:     desc,
+		RepoURL:         meta.HTMLURL,
+		HomepageURL:     meta.HomepageURL,
+		LicenseSPDX:     firstNonEmpty(pp.License, meta.LicenseSPDX),
+		DefaultBranch:   meta.DefaultBranch,
+		Topics:          meta.Topics,
+		Stars:           meta.Stars,
+		Forks:           meta.Forks,
+		OpenIssues:      meta.OpenIssues,
+		RepoCreatedAt:   meta.CreatedAt,
+		LastCommitAt:    meta.PushedAt,
+		IsArchived:      meta.Archived,
+		IsOfficial:      isOfficial,
+		DiscoverySource: discoverySource,
+		ReadmeMarkdown:  readme,
+		ReadmePath:      readmePath,
+		Version:         ver,
+		ETag:            meta.ETag,
+		HTTPStatus:      meta.HTTPStatus,
+	}
+	mutated, err := r.store.UpsertPackageSnapshot(ctx, snap)
+	if err != nil {
+		return err
+	}
+	if mutated {
+		r.logger.Warn("TAG MUTATION DETECTED", "coord", snap.CanonicalCoord, "ref", gitRef, "new_sha", commitSHA)
+	}
+	return nil
+}
+
 func (r *Runner) DrainOnce(ctx context.Context, maxJobs int) {
 	for i := 0; i < maxJobs; i++ {
 		if ctx.Err() != nil {

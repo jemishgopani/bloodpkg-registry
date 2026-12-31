@@ -40,9 +40,19 @@ export interface AdminSyncIssue {
   subpath: string;
   last_http_status: number;
   consecutive_failures: number;
+  last_sync_status: string;
+  last_checked_at?: string;
   last_error: string;
   next_sync_at?: string;
   updated_at: string;
+}
+
+export interface AdminSyncSummary {
+  ok: number;
+  unchanged: number;
+  error: number;
+  missing: number;
+  pending: number;
 }
 
 export interface AdminParseFailure {
@@ -66,6 +76,7 @@ export interface AdminTagMutation {
 }
 
 export interface AdminSyncHealth {
+  summary: AdminSyncSummary;
   sync_failures: AdminSyncIssue[];
   parse_failures: AdminParseFailure[];
   recent_mutations: AdminTagMutation[];
@@ -129,6 +140,10 @@ export interface AdminPackageDetail extends AdminPackageSummary {
     etag: string;
     last_http_status: number;
     consecutive_failures: number;
+    last_checked_at?: string;
+    last_changed_at?: string;
+    last_commit_sha: string;
+    last_sync_status: string;
     next_sync_at?: string;
     last_error: string;
     updated_at?: string;

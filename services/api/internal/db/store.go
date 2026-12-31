@@ -34,6 +34,9 @@ type Store interface {
 	// Crawler / worker operations
 	UpsertPackageSnapshot(ctx context.Context, snap model.PackageSnapshot) (tagMutated bool, err error)
 	ListDueSyncCoords(ctx context.Context, limit int) ([]SyncTarget, error)
+	ListDueSyncTargets(ctx context.Context, limit int, force bool) ([]SyncTarget, error)
+	GetSyncTargetByCoord(ctx context.Context, coord string) (SyncTarget, error)
+	RecordSyncOutcome(ctx context.Context, out SyncOutcome) error
 	MarkSubmissionStatus(ctx context.Context, id, status, errMsg string) error
 	ReparseAll(ctx context.Context, now time.Time) (int, error)
 
@@ -45,8 +48,24 @@ type Store interface {
 }
 
 type SyncTarget struct {
-	Owner   string
-	Repo    string
-	Subpath string
-	ETag    string
+	PackageID       string
+	CanonicalCoord  string
+	Owner           string
+	Repo            string
+	Subpath         string
+	ETag            string
+	LatestSHA       string
+	DefaultBranch   string
+	DiscoverySource string
+}
+
+type SyncOutcome struct {
+	PackageID  string
+	Status     string // ok | unchanged | error | missing
+	CommitSHA  string
+	ETag       string
+	HTTPStatus int
+	ErrorMsg   string
+	Changed    bool
+	NextSyncAt time.Time
 }

@@ -135,7 +135,7 @@ func (s *PostgresStore) GetAdminDashboard(ctx context.Context) (model.AdminDashb
 			(SELECT COUNT(*) FROM submission_requests WHERE status IN ('queued', 'processing')),
 			(SELECT COUNT(*) FROM packages WHERE last_synced_at >= date_trunc('day', NOW() AT TIME ZONE 'UTC')),
 			(SELECT COUNT(*) FROM reports WHERE status = 'open'),
-			(SELECT COUNT(*) FROM sync_state WHERE consecutive_failures > 0 OR last_error <> ''),
+			(SELECT COUNT(*) FROM sync_state WHERE consecutive_failures > 0 OR last_error <> '' OR last_sync_status IN ('error', 'missing')),
 			(SELECT COUNT(*) FROM packages WHERE latest_caps_mode = 'parse_failed'),
 			(SELECT COUNT(*) FROM tag_mutations)
 	`).Scan(
@@ -361,9 +361,13 @@ func (s *PostgresStore) GetAdminPackageDetail(ctx context.Context, id string) (m
 
 	var ss model.AdminSyncState
 	if err := s.pool.QueryRow(ctx, `
-		SELECT etag, last_http_status, consecutive_failures, next_sync_at, last_error, updated_at
+		SELECT etag, last_http_status, consecutive_failures, last_checked_at,
+		       last_changed_at, last_commit_sha, last_sync_status, next_sync_at, last_error, updated_at
 		FROM sync_state WHERE package_id = $1
-	`, d.ID).Scan(&ss.ETag, &ss.LastHTTPStatus, &ss.ConsecutiveFailures, &ss.NextSyncAt, &ss.LastError, &ss.UpdatedAt); err == nil {
+	`, d.ID).Scan(
+		&ss.ETag, &ss.LastHTTPStatus, &ss.ConsecutiveFailures, &ss.LastCheckedAt,
+		&ss.LastChangedAt, &ss.LastCommitSHA, &ss.LastSyncStatus, &ss.NextSyncAt, &ss.LastError, &ss.UpdatedAt,
+	); err == nil {
 		d.SyncState = &ss
 	}
 
@@ -516,13 +520,24 @@ func (s *PostgresStore) GetAdminSyncHealth(ctx context.Context, limit int) (mode
 		RecentMutations: []model.AdminTagMutation{},
 	}
 
+	_ = s.pool.QueryRow(ctx, `
+		SELECT
+			COUNT(*) FILTER (WHERE last_sync_status = 'ok'),
+			COUNT(*) FILTER (WHERE last_sync_status = 'unchanged'),
+			COUNT(*) FILTER (WHERE last_sync_status = 'error'),
+			COUNT(*) FILTER (WHERE last_sync_status = 'missing'),
+			COUNT(*) FILTER (WHERE last_sync_status = 'pending')
+		FROM sync_state
+	`).Scan(&out.Summary.OK, &out.Summary.Unchanged, &out.Summary.Error, &out.Summary.Missing, &out.Summary.Pending)
+
 	syncRows, err := s.pool.Query(ctx, `
 		SELECT ss.package_id, p.canonical_coord, p.manifest_name, p.owner, p.repo, p.subpath,
-		       ss.last_http_status, ss.consecutive_failures, ss.last_error, ss.next_sync_at, ss.updated_at
+		       ss.last_http_status, ss.consecutive_failures, ss.last_sync_status,
+		       ss.last_checked_at, ss.last_error, ss.next_sync_at, ss.updated_at
 		FROM sync_state ss
 		JOIN packages p ON p.id = ss.package_id
-		WHERE ss.consecutive_failures > 0 OR ss.last_error <> ''
-		ORDER BY ss.consecutive_failures DESC, ss.updated_at DESC
+		WHERE ss.consecutive_failures > 0 OR ss.last_error <> '' OR ss.last_sync_status IN ('error', 'missing')
+		ORDER BY (ss.last_sync_status = 'missing') DESC, ss.consecutive_failures DESC, ss.updated_at DESC
 		LIMIT $1
 	`, limit)
 	if err != nil {
@@ -533,7 +548,8 @@ func (s *PostgresStore) GetAdminSyncHealth(ctx context.Context, limit int) (mode
 		var it model.AdminSyncIssue
 		if err := syncRows.Scan(
 			&it.PackageID, &it.CanonicalCoord, &it.ManifestName, &it.Owner, &it.Repo, &it.Subpath,
-			&it.LastHTTPStatus, &it.ConsecutiveFailures, &it.LastError, &it.NextSyncAt, &it.UpdatedAt,
+			&it.LastHTTPStatus, &it.ConsecutiveFailures, &it.LastSyncStatus,
+			&it.LastCheckedAt, &it.LastError, &it.NextSyncAt, &it.UpdatedAt,
 		); err == nil {
 			out.SyncFailures = append(out.SyncFailures, it)
 		}

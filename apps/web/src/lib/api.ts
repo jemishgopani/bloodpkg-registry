@@ -112,6 +112,7 @@ export interface PackageDetail extends PackageSummary {
   latest_detail?: VersionRecord;
   install_tag: string;
   install_sha: string;
+  last_checked_at?: string;
   tag_mutations: TagMutation[];
 }
 

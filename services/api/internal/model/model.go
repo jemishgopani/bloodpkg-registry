@@ -145,6 +145,7 @@ type PackageDetail struct {
 	LatestDetail   *VersionRecord `json:"latest_detail,omitempty"`
 	InstallTag     string         `json:"install_tag"`
 	InstallSHA     string         `json:"install_sha"`
+	LastCheckedAt  *time.Time     `json:"last_checked_at,omitempty"`
 	TagMutations   []TagMutation  `json:"tag_mutations"`
 }
 

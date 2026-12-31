@@ -87,7 +87,7 @@ export function AdminPackageDetailClient({ initial }: { initial: AdminPackageDet
             </Link>
           )}
           <button type="button" className="btn btn-primary btn-sm" onClick={triggerReindex} disabled={busy !== null}>
-            {busy === "reindex" ? "queueing..." : "trigger re-index"}
+            {busy === "reindex" ? "queueing..." : "sync now"}
           </button>
           {pkg.is_hidden ? (
             <button type="button" className="btn btn-sm" onClick={() => setVisibility(false)} disabled={busy !== null}>
@@ -164,6 +164,10 @@ export function AdminPackageDetailClient({ initial }: { initial: AdminPackageDet
             <section className="side-block">
               <h2 className="side-label">sync state</h2>
               <div className="meta-kv">
+                <div className="meta-row"><span className="meta-k">status</span><span className="meta-v mono">{pkg.sync_state.last_sync_status || "—"}</span></div>
+                <div className="meta-row"><span className="meta-k">last checked</span><span className="meta-v mono">{pkg.sync_state.last_checked_at ? pkg.sync_state.last_checked_at.slice(0, 19).replace("T", " ") : "—"}</span></div>
+                <div className="meta-row"><span className="meta-k">last changed</span><span className="meta-v mono">{pkg.sync_state.last_changed_at ? pkg.sync_state.last_changed_at.slice(0, 19).replace("T", " ") : "—"}</span></div>
+                <div className="meta-row"><span className="meta-k">last sha</span><span className="meta-v mono">{pkg.sync_state.last_commit_sha ? pkg.sync_state.last_commit_sha.slice(0, 12) : "—"}</span></div>
                 <div className="meta-row"><span className="meta-k">http status</span><span className="meta-v mono">{pkg.sync_state.last_http_status}</span></div>
                 <div className="meta-row"><span className="meta-k">failures</span><span className="meta-v mono">{pkg.sync_state.consecutive_failures}</span></div>
                 {pkg.sync_state.last_error && (
