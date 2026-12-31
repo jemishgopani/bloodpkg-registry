@@ -134,6 +134,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <span className="sep" aria-hidden="true">·</span>
               <Link href="/submit">submit</Link>
               <span className="sep" aria-hidden="true">·</span>
+              <Link href="/agents">agents</Link>
+              <span className="sep" aria-hidden="true">·</span>
               <Link href="/docs">docs</Link>
               <span className="sep" aria-hidden="true">·</span>
               <Link href="/docs#issues">report issue</Link>

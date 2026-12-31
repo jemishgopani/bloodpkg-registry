@@ -123,6 +123,9 @@ export default async function HomePage() {
           <Link href="/docs#security" className="bp-rail-link">
             caps &amp; ffi semantics ↗
           </Link>
+          <Link href="/agents" className="bp-rail-link">
+            agents &amp; mcp ↗
+          </Link>
         </div>
         <div className="bp-why-grid">
           <article className="bp-why-item">
