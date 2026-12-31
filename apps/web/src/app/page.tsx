@@ -5,9 +5,9 @@ import { fetchPackages, fetchStats } from "@/lib/api";
 import { buildPageMetadata, serializeJsonLd, SITE_URL } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "bloodpkg — Provenance-first package index for Blood",
+  title: "bloodpkg - Package index for Blood",
   description:
-    "Transparent, provenance-first unofficial package index for Blood — inspect caps, native FFI status, raw package.blood manifests, and commit SHA before you install.",
+    "Unofficial community package index for the Blood programming language. Inspect caps, native FFI, and commit SHA provenance before you install.",
   path: "/",
 });
 
@@ -25,7 +25,7 @@ export default async function HomePage() {
     name: "bloodpkg",
     url: SITE_URL,
     description:
-      "Transparent, provenance-first unofficial community package index for the Blood programming language — caps, native FFI, and commit SHA before you install.",
+      "Unofficial community package index for the Blood programming language. Inspect caps, native FFI, and commit SHA provenance before you install.",
     potentialAction: {
       "@type": "SearchAction",
       target: `${SITE_URL}/packages?q={search_term_string}`,
@@ -55,7 +55,7 @@ export default async function HomePage() {
         </div>
 
         <p className="bp-hero-lead">
-          Transparent, provenance-first package index for Blood —{" "}
+          Transparent, provenance-first package index for Blood -{" "}
           <span className="bp-hero-lead-break">
             <Link href="/packages?caps_mode=empty_restricted&ffi=false" className="bp-stamp">
               caps
@@ -73,7 +73,7 @@ export default async function HomePage() {
         </p>
 
         <p className="bp-hero-warn">
-          <strong>experimental</strong> — unofficial, index-only project for <code>anomalyco/blood</code>. no package
+          <strong>experimental</strong> - unofficial, index-only project for <code>anomalyco/blood</code>. no package
           hosting or code execution; review source before use.
         </p>
 
@@ -132,7 +132,7 @@ export default async function HomePage() {
             <h3 className="bp-why-title">Caps visibility</h3>
             <p className="bp-why-copy">
               distinguishes <code>caps: []</code> (no direct host capabilities), explicit capability lists, and omitted{" "}
-              <code>caps</code> — which allow all locally and none when fetched.
+              <code>caps</code> - which allow all locally and none when fetched.
             </p>
           </article>
           <article className="bp-why-item">

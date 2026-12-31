@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
   if (Array.isArray(parsed)) {
     if (parsed.length === 0 || parsed.length > 20) {
       return NextResponse.json(
-        { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Batch must contain 1–20 requests" } },
+        { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Batch must contain 1-20 requests" } },
         { status: 400, headers: corsHeaders(rlHeaders) },
       );
     }

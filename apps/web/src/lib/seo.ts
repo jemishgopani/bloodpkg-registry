@@ -4,14 +4,14 @@ import type { CapsMode } from "./api";
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://bloodpkg.com").replace(/\/+$/, "");
 export const SITE_NAME = "bloodpkg";
 
-export const DEFAULT_TITLE = "bloodpkg — Provenance-first package index for Blood";
+export const DEFAULT_TITLE = "bloodpkg - Package index for Blood";
 export const DEFAULT_DESCRIPTION =
-  "Transparent, provenance-first unofficial package index for Blood — inspect caps, native FFI, raw package.blood manifests, and commit SHA before you install.";
+  "Unofficial community package index for the Blood programming language. Inspect caps, native FFI, and commit SHA provenance before you install.";
 
 export const ATOM_FEED_ALTERNATES = {
   "application/atom+xml": [
-    { url: "/feed.xml", title: "bloodpkg — Recently updated Blood packages" },
-    { url: "/security/feed.xml", title: "bloodpkg — Tag mutation security feed" },
+    { url: "/feed.xml", title: "bloodpkg - Recently updated Blood packages" },
+    { url: "/security/feed.xml", title: "bloodpkg - Tag mutation security feed" },
   ],
 };
 
@@ -75,7 +75,7 @@ export function buildCapsSummaryText(
     case "empty_restricted":
       return hasFFI
         ? `declares caps: [] (no direct Blood host capabilities), yet${ffiSuffix}`
-        : "pure — declares caps: [] (no direct Blood host capabilities) and no native FFI.";
+        : "pure - declares caps: [] (no direct Blood host capabilities) and no native FFI.";
     case "explicit_list": {
       const capList = caps.length > 0 ? caps.map((c) => `.${c}`).join(", ") : "none listed";
       return `explicit caps (${capList});${ffiSuffix}`;
@@ -83,7 +83,7 @@ export function buildCapsSummaryText(
     case "omitted_all_local_none_fetched":
       return `caps omitted (allows all host capabilities locally, none when fetched as a dependency);${ffiSuffix}`;
     case "parse_failed":
-      return `manifest parse failed — inspect package.blood directly;${ffiSuffix}`;
+      return `manifest parse failed - inspect package.blood directly;${ffiSuffix}`;
   }
 }
 

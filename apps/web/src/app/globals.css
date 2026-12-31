@@ -791,7 +791,7 @@ a.bp-stamp:hover {
   color: var(--bp-gold);
 }
 
-/* Command / install box — primary actionable element on package pages */
+/* Command / install box - primary actionable element on package pages */
 .install-card {
   background: #100f0e;
   border: 1px solid #3c3936;

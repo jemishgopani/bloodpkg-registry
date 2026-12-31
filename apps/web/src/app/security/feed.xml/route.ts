@@ -19,7 +19,7 @@ export async function GET() {
 
   const latestUpdated = entries[0]?.updated ?? new Date().toISOString();
   const xml = renderAtomFeed({
-    title: "bloodpkg — Tag mutation security feed",
+    title: "bloodpkg - Tag mutation security feed",
     subtitle: "Alerts when a previously indexed Blood package Git tag resolves to a different commit SHA.",
     selfUrl: `${SITE_URL}/security/feed.xml`,
     alternateUrl: `${SITE_URL}/docs#security`,

@@ -30,7 +30,7 @@ export async function generateMetadata({
   const pkg = await fetchPackageDetail(host, owner, repo, subpath);
   if (!pkg) {
     return {
-      title: { absolute: "Package not found — bloodpkg" },
+      title: { absolute: "Package not found - bloodpkg" },
       description: "The requested Blood package is not currently indexed on bloodpkg.",
       robots: { index: false, follow: true },
     };
@@ -49,7 +49,7 @@ export async function generateMetadata({
   });
   if (pkg.subpath) ogParams.set("subpath", pkg.subpath);
   return buildPageMetadata({
-    title: `${pkg.manifest_name} — Blood package · bloodpkg`,
+    title: `${pkg.manifest_name} - Blood package - bloodpkg`,
     description,
     path: packageHref(pkg),
     type: "article",
@@ -212,7 +212,7 @@ export default async function PackageDetailPage({
 
               <div className="detail-prov-foot">
                 <span className="small dim">
-                  automatically indexed from public git — review source and raw <code>package.blood</code> below before use.
+                  automatically indexed from public git - review source and raw <code>package.blood</code> below before use.
                 </span>
                 {sourceHref && (
                   <a href={sourceHref} target="_blank" rel="noreferrer" className="bp-text-link small">

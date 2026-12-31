@@ -3,9 +3,9 @@ import Link from "next/link";
 import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Agents & Hosted MCP — bloodpkg",
+  title: "Agents & Hosted MCP - bloodpkg",
   description:
-    "Connect coding agents to the hosted, read-only bloodpkg MCP server at https://bloodpkg.com/mcp with zero local setup — search Blood packages, inspect caps and native FFI, and get SHA-pinned install commands.",
+    "Connect coding agents to the hosted, read-only bloodpkg MCP server at https://bloodpkg.com/mcp with zero local setup - search Blood packages, inspect caps and native FFI, and get SHA-pinned install commands.",
   path: "/agents",
 });
 
@@ -105,7 +105,7 @@ export default function AgentsPage() {
           </div>
 
           <div className="note-line note-warn" style={{ maxInlineSize: "66ch" }}>
-            <strong>experimental — unofficial &amp; index-only.</strong> bloodpkg does not host packages, execute
+            <strong>experimental - unofficial &amp; index-only.</strong> bloodpkg does not host packages, execute
             code, or perform security audits. Tool descriptions remind agents to show <code>caps</code>, native{" "}
             <code>ffi</code>, and commit SHA and advise reviewing source before installing.
           </div>
@@ -249,18 +249,18 @@ export default function AgentsPage() {
         </div>
         <div className="stack">
           <div className="note-line note-ok">
-            <strong>caps: []</strong> — declares no direct Blood host capabilities. Always check <code>has_ffi</code> too.
+            <strong>caps: []</strong> - declares no direct Blood host capabilities. Always check <code>has_ffi</code> too.
           </div>
           <div className="note-line note-warn">
-            <strong>omitted caps</strong> — allows <em>all</em> host capabilities locally and <em>none</em> when fetched.
+            <strong>omitted caps</strong> - allows <em>all</em> host capabilities locally and <em>none</em> when fetched.
             Never treat as equivalent to <code>caps: []</code>.
           </div>
           <div className="note-line note-high">
-            <strong>native ffi</strong> — <code>ffi: .Some {"{ ... }"}</code> compiles C/Obj-C/Win32 code outside
+            <strong>native ffi</strong> - <code>ffi: .Some {"{ ... }"}</code> compiles C/Obj-C/Win32 code outside
             Blood&apos;s capability sandbox.
           </div>
           <div className="note-line note-info">
-            <strong>commit SHA vs tag</strong> — Git tags are mutable. Prefer <code>install_sha</code> (40-char pin)
+            <strong>commit SHA vs tag</strong> - Git tags are mutable. Prefer <code>install_sha</code> (40-char pin)
             and note explicitly when falling back to a tag/branch.
           </div>
         </div>

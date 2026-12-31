@@ -261,7 +261,7 @@ export function AdminPackagesClient({
           <span className="small dim">
             {total === 0
               ? "0 packages matched"
-              : `showing ${rangeStart.toLocaleString()}–${rangeEnd.toLocaleString()} of ${total.toLocaleString()} ${total === 1 ? "package" : "packages"}`}
+              : `showing ${rangeStart.toLocaleString()}-${rangeEnd.toLocaleString()} of ${total.toLocaleString()} ${total === 1 ? "package" : "packages"}`}
           </span>
 
           {hasFilters && (

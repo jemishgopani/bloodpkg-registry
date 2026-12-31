@@ -111,7 +111,7 @@ export function PackageDetailClient({
             </div>
           ) : (
             <p className="bp-cue">
-              no readme found at this package root — inspect the{" "}
+              no readme found at this package root - inspect the{" "}
               <a href={pkg.repo_url} target="_blank" rel="noreferrer" className="bp-text-link">
                 source repository ↗
               </a>
@@ -129,7 +129,7 @@ export function PackageDetailClient({
             </div>
             {latest?.caps_mode === "omitted_all_local_none_fetched" && (
               <div className="note-line note-warn">
-                the <code>caps</code> field is omitted in <code>package.blood</code> — allows <strong>all</strong> host
+                the <code>caps</code> field is omitted in <code>package.blood</code> - allows <strong>all</strong> host
                 capabilities locally and <strong>none</strong> when fetched as a dependency.
               </div>
             )}

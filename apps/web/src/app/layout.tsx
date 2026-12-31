@@ -36,11 +36,20 @@ export const metadata: Metadata = {
     template: "%s · bloodpkg",
   },
   description: DEFAULT_DESCRIPTION,
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-32x32.png", type: "image/png", sizes: "32x32" },
+      { url: "/icon-48x48.png", type: "image/png", sizes: "48x48" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    shortcut: "/favicon.ico",
+  },
   alternates: {
     types: {
       "application/atom+xml": [
-        { url: "/feed.xml", title: "bloodpkg — Recently updated Blood packages" },
-        { url: "/security/feed.xml", title: "bloodpkg — Tag mutation security feed" },
+        { url: "/feed.xml", title: "bloodpkg - Recently updated Blood packages" },
+        { url: "/security/feed.xml", title: "bloodpkg - Tag mutation security feed" },
       ],
     },
   },

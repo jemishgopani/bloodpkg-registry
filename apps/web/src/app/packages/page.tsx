@@ -5,9 +5,9 @@ import { fetchPackages } from "@/lib/api";
 import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Blood packages — bloodpkg",
+  title: "Blood packages - bloodpkg",
   description:
-    "Browse and filter Blood packages by declared capabilities (caps), native FFI status, commit SHA provenance, origin, and recency.",
+    "Browse Blood packages by caps, native FFI, origin, license, and commit recency.",
   path: "/packages",
 });
 
@@ -126,7 +126,7 @@ export default async function PackagesPage({
               <option value="stars">stars</option>
               <option value="updated">recently updated</option>
               <option value="newest">newest repos</option>
-              <option value="name">name (a–z)</option>
+              <option value="name">name (a-z)</option>
             </select>
           </div>
           <div style={{ display: "flex", gap: "0.5rem" }}>
