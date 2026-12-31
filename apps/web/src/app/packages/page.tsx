@@ -7,7 +7,7 @@ import { buildPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = buildPageMetadata({
   title: "Blood packages — bloodpkg",
   description:
-    "Browse and filter indexed Blood packages by declared capabilities (caps), native FFI usage, official or community origin, license, and commit recency.",
+    "Browse and filter Blood packages by declared capabilities (caps), native FFI status, commit SHA provenance, origin, and recency.",
   path: "/packages",
 });
 
@@ -62,8 +62,8 @@ export default async function PackagesPage({
         <div className="stack" style={{ gap: "0.45rem" }}>
           <h1 className="bp-heading">PACKAGES</h1>
           <p className="bp-rail-copy">
-            browse blood packages indexed from public git repositories. filter by declared capabilities (
-            <Link href="/docs#security" className="muted">caps</Link>), native ffi usage, and origin, or{" "}
+            provenance-first index keyed by canonical git coordinate. inspect declared{" "}
+            <Link href="/docs#security" className="muted">caps</Link>, native ffi, and commit sha before installing, or{" "}
             <Link href="/submit" className="muted">submit a repository</Link>.
           </p>
           <p className="bp-rail-copy">

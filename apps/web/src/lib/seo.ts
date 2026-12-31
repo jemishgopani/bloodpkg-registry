@@ -4,9 +4,9 @@ import type { CapsMode } from "./api";
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://bloodpkg.com").replace(/\/+$/, "");
 export const SITE_NAME = "bloodpkg";
 
-export const DEFAULT_TITLE = "bloodpkg — Package index for Blood";
+export const DEFAULT_TITLE = "bloodpkg — Provenance-first package index for Blood";
 export const DEFAULT_DESCRIPTION =
-  "Unofficial community package index for the Blood programming language. Inspect package.blood manifests, capabilities (caps), native FFI status, and SHA-pinned commit provenance.";
+  "Transparent, provenance-first unofficial package index for Blood — inspect caps, native FFI, raw package.blood manifests, and commit SHA before you install.";
 
 export const ATOM_FEED_ALTERNATES = {
   "application/atom+xml": [

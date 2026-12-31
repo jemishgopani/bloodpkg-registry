@@ -1264,6 +1264,155 @@ dialog.modal::backdrop {
   color: #4f4f4f;
 }
 
+/* Differentiation "Why bloodpkg" 3-point strip */
+.bp-why-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+@media (min-width: 780px) {
+  .bp-why-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+}
+.bp-why-item {
+  border-inline-start: 1px solid var(--bp-rule);
+  padding-inline-start: 1rem;
+  display: grid;
+  gap: 0.45rem;
+  align-content: start;
+}
+.bp-why-title {
+  margin: 0;
+  font-family: var(--font-head), sans-serif;
+  font-weight: 600;
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bp-ink-bright);
+}
+.bp-why-copy {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.65;
+  color: var(--bp-ink-2);
+}
+.bp-why-copy code {
+  color: var(--bp-gold);
+  font-size: 0.9em;
+}
+
+/* Scannable package list trust row & short SHA */
+.pkg-trust-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-block-start: 0.15rem;
+}
+.pkg-row-sha {
+  color: var(--bp-ink-2);
+  font-size: 0.75rem;
+}
+
+/* Package detail top provenance summary panel */
+.install-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.detail-prov-panel {
+  margin-block-start: 0.85rem;
+  background: #0f0e0d;
+  border: 1px solid #2b2926;
+  border-inline-start: 2px solid var(--bp-red);
+  padding: 1rem 1.15rem;
+  display: grid;
+  gap: 0.85rem;
+}
+.detail-prov-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  border-block-end: 1px solid var(--bp-rule-soft);
+  padding-block-end: 0.45rem;
+}
+.detail-prov-title {
+  margin: 0;
+  font-family: var(--font-head), sans-serif;
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bp-head-ink);
+}
+.detail-prov-sha-row {
+  display: grid;
+  gap: 0.25rem;
+}
+.detail-prov-sha-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.detail-prov-sha {
+  color: var(--bp-gold);
+  font-size: 0.78rem;
+  word-break: break-all;
+  user-select: all;
+}
+.detail-prov-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.75rem 1.25rem;
+  padding-block-start: 0.25rem;
+}
+@media (min-width: 600px) {
+  .detail-prov-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.detail-prov-cell {
+  display: grid;
+  gap: 0.28rem;
+  align-content: start;
+}
+.detail-prov-k {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--bp-ink-3);
+}
+.detail-prov-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+  color: var(--bp-ink-bright);
+}
+.detail-prov-summary-line {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.6;
+  color: var(--bp-ink-2);
+  border-block-start: 1px solid var(--bp-rule-soft);
+  padding-block-start: 0.65rem;
+}
+.detail-prov-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem 1rem;
+}
+
 /* Results summary bar & raw archival empty states */
 .results-bar {
   display: flex;

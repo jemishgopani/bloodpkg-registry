@@ -105,6 +105,8 @@ export default async function PackageDetailPage({
   if (pkg.license_spdx) jsonLd.license = pkg.license_spdx;
   if (pkg.latest_ref) jsonLd.version = pkg.latest_ref;
   if (pkg.last_commit_at) jsonLd.dateModified = pkg.last_commit_at;
+  const mutations = versionsData?.tag_mutations ?? pkg.tag_mutations ?? [];
+  const hasTagMutation = mutations.length > 0 || pkg.trust_flags.some((f) => f.code === "tag_mutated");
   const capsSummaryText = buildCapsSummaryText(pkg.latest_caps_mode, pkg.latest_caps, pkg.latest_has_ffi);
   const relatedFilterHref = pkg.latest_has_ffi
     ? "/packages?ffi=true"
@@ -155,32 +157,93 @@ export default async function PackageDetailPage({
                 {pkg.description.replace(/`([^`]+)`/g, "$1")}
               </p>
             )}
-            <p className="small muted" style={{ margin: "0.2rem 0 0", maxInlineSize: "66ch", lineHeight: 1.6 }}>
-              caps summary: {capsSummaryText}{" "}
-              <Link href="/docs#security" className="bp-text-link">caps &amp; ffi guide</Link>
-              <span className="dim" aria-hidden="true"> · </span>
-              <Link href={relatedFilterHref} className="muted">{relatedFilterLabel}</Link>
-            </p>
+            <section className="detail-prov-panel" aria-label="Provenance summary">
+              <div className="detail-prov-head">
+                <h2 className="detail-prov-title">provenance summary</h2>
+                <span className="small dim">
+                  {hasTagMutation ? "tag mutation recorded" : "resolved from public git"}
+                </span>
+              </div>
+
+              <div className="detail-prov-sha-row">
+                <span className="detail-prov-k">exact commit sha</span>
+                <div className="detail-prov-sha-val">
+                  {pkg.latest_sha ? (
+                    <>
+                      <code className="detail-prov-sha">{pkg.latest_sha}</code>
+                      <CopySHAButton sha={pkg.latest_sha} showShortSHA={false} />
+                    </>
+                  ) : (
+                    <span className="dim">unresolved</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="detail-prov-grid">
+                <div className="detail-prov-cell">
+                  <span className="detail-prov-k">latest ref / tag</span>
+                  <div className="detail-prov-v mono">
+                    <span>{pkg.latest_ref || pkg.default_branch || "—"}</span>
+                    {hasTagMutation && <span className="bp-stamp bp-stamp-high">tag moved</span>}
+                  </div>
+                </div>
+                <div className="detail-prov-cell">
+                  <span className="detail-prov-k">caps state</span>
+                  <div className="detail-prov-v">
+                    <CapsModeBadge mode={pkg.latest_caps_mode} hasFFI={pkg.latest_has_ffi} />
+                  </div>
+                </div>
+                <div className="detail-prov-cell">
+                  <span className="detail-prov-k">native ffi</span>
+                  <div className="detail-prov-v">
+                    <span className={pkg.latest_has_ffi ? "bp-stamp bp-stamp-warn" : "bp-stamp bp-stamp-pure"}>
+                      {pkg.latest_has_ffi ? "uses native ffi" : "no ffi declared"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <p className="detail-prov-summary-line">
+                caps summary: {capsSummaryText}{" "}
+                <Link href="/docs#security" className="bp-text-link">caps &amp; ffi guide</Link>
+                <span className="dim" aria-hidden="true"> · </span>
+                <Link href={relatedFilterHref} className="muted">{relatedFilterLabel}</Link>
+              </p>
+
+              <div className="detail-prov-foot">
+                <span className="small dim">
+                  automatically indexed from public git — review source and raw <code>package.blood</code> below before use.
+                </span>
+                {sourceHref && (
+                  <a href={sourceHref} target="_blank" rel="noreferrer" className="bp-text-link small">
+                    inspect source ↗
+                  </a>
+                )}
+              </div>
+            </section>
           </div>
 
           <PackageDetailClient
             pkg={pkg}
             versions={versionsData?.versions ?? []}
-            mutations={versionsData?.tag_mutations ?? pkg.tag_mutations ?? []}
+            mutations={mutations}
             dependents={depsData?.dependents ?? []}
           />
         </div>
 
         <aside className="detail-side">
           <section className="install-card" aria-label="Install package">
-            <h2 className="side-label">install</h2>
+            <div className="install-card-head">
+              <h2 className="side-label">install</h2>
+              <span className="bp-stamp bp-stamp-soft">sha-pinned default</span>
+            </div>
             <InstallTabs
               shaCommand={pkg.install_sha}
               tagCommand={pkg.install_tag}
               isOfficial={pkg.is_official}
             />
             <p className="bp-cue" style={{ margin: 0, fontSize: "0.78rem", lineHeight: 1.55 }}>
-              automatically indexed. review source, caps, and ffi before installing.
+              automatically indexed. review source, caps, and ffi before use.
             </p>
           </section>
 

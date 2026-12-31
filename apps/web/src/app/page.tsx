@@ -5,9 +5,9 @@ import { fetchPackages, fetchStats } from "@/lib/api";
 import { buildPageMetadata, serializeJsonLd, SITE_URL } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "bloodpkg — Package index for Blood",
+  title: "bloodpkg — Provenance-first package index for Blood",
   description:
-    "Unofficial community package index for the Blood programming language. Discover packages from public Git repositories, inspect caps and native FFI usage, and copy SHA-pinned install commands.",
+    "Transparent, provenance-first unofficial package index for Blood — inspect caps, native FFI status, raw package.blood manifests, and commit SHA before you install.",
   path: "/",
 });
 
@@ -25,7 +25,7 @@ export default async function HomePage() {
     name: "bloodpkg",
     url: SITE_URL,
     description:
-      "Unofficial community package index for the Blood programming language.",
+      "Transparent, provenance-first unofficial community package index for the Blood programming language — caps, native FFI, and commit SHA before you install.",
     potentialAction: {
       "@type": "SearchAction",
       target: `${SITE_URL}/packages?q={search_term_string}`,
@@ -55,20 +55,26 @@ export default async function HomePage() {
         </div>
 
         <p className="bp-hero-lead">
-          package index for blood.{" "}
-          <Link href="/packages?caps_mode=empty_restricted&ffi=false" className="bp-stamp">
-            caps
-          </Link>{" "}
-          <Link href="/packages?ffi=true" className="bp-stamp">
-            ffi
-          </Link>{" "}
-          <Link href="/docs#security" className="bp-stamp">
-            commit sha
-          </Link>
+          Transparent, provenance-first package index for Blood —{" "}
+          <span className="bp-hero-lead-break">
+            <Link href="/packages?caps_mode=empty_restricted&ffi=false" className="bp-stamp">
+              caps
+            </Link>
+            ,{" "}
+            <Link href="/packages?ffi=true" className="bp-stamp">
+              ffi
+            </Link>
+            , and{" "}
+            <Link href="/docs#security" className="bp-stamp">
+              commit sha
+            </Link>{" "}
+            before you install.
+          </span>
         </p>
 
         <p className="bp-hero-warn">
-          <strong>experimental</strong> — unofficial index for <code>anomalyco/blood</code>. read source before use.
+          <strong>experimental</strong> — unofficial, index-only project for <code>anomalyco/blood</code>. no package
+          hosting or code execution; review source before use.
         </p>
 
         <form action="/packages" method="GET" className="bp-search-form" role="search">
@@ -105,6 +111,41 @@ export default async function HomePage() {
           <Link href="/packages?ffi=true" className="chip">native ffi</Link>
           <Link href="/packages?caps_mode=omitted_all_local_none_fetched" className="chip">omitted caps</Link>
           <Link href="/packages?sort=updated" className="chip">recently updated</Link>
+        </div>
+      </section>
+
+      <section className="bp-band" aria-label="Why bloodpkg">
+        <div className="bp-rail">
+          <h2 className="bp-heading">WHY BLOODPKG</h2>
+          <p className="bp-rail-copy">
+            focused on capability transparency and commit provenance rather than flat package counts.
+          </p>
+          <Link href="/docs#security" className="bp-rail-link">
+            caps &amp; ffi semantics ↗
+          </Link>
+        </div>
+        <div className="bp-why-grid">
+          <article className="bp-why-item">
+            <h3 className="bp-why-title">Caps visibility</h3>
+            <p className="bp-why-copy">
+              distinguishes <code>caps: []</code> (no direct host capabilities), explicit capability lists, and omitted{" "}
+              <code>caps</code> — which allow all locally and none when fetched.
+            </p>
+          </article>
+          <article className="bp-why-item">
+            <h3 className="bp-why-title">Native FFI visibility</h3>
+            <p className="bp-why-copy">
+              flags packages declaring <code>ffi: .Some</code> native C, Obj-C, or Win32 code outside Blood&apos;s
+              capability sandbox, including when paired with <code>caps: []</code>.
+            </p>
+          </article>
+          <article className="bp-why-item">
+            <h3 className="bp-why-title">Commit SHA provenance</h3>
+            <p className="bp-why-copy">
+              resolves Git tags to 40-char commit SHAs, surfaces SHA-pinned install commands, and logs moved tags in
+              the <a href="/security/feed.xml" className="bp-text-link">security feed</a>.
+            </p>
+          </article>
         </div>
       </section>
 
