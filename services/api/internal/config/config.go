@@ -14,7 +14,10 @@ type Config struct {
 	AllowedOrigins  []string
 	WorkerEnabled   bool
 	WorkerPollEvery time.Duration
+	SyncEnabled     bool
 	SyncInterval    time.Duration
+	SyncBatchSize   int
+	SyncPollEvery   time.Duration
 	GitHubToken     string
 	GitHubAPIBase   string
 	TurnstileSecret    string
@@ -22,6 +25,7 @@ type Config struct {
 	ResendAPIKey       string
 	ResendFrom         string
 	AdminEmails        []string
+	AdminNotifyEmails  []string
 	AdminSessionSecret string
 }
 
@@ -42,7 +46,10 @@ func Load() Config {
 		AllowedOrigins:  origins,
 		WorkerEnabled:   envBool("WORKER_ENABLED", true),
 		WorkerPollEvery: envDuration("WORKER_POLL_EVERY", 5*time.Second),
+		SyncEnabled:     envBool("SYNC_ENABLED", true),
 		SyncInterval:    envDuration("SYNC_INTERVAL", 6*time.Hour),
+		SyncBatchSize:   clampInt(envInt("SYNC_BATCH_SIZE", 10), 1, 100),
+		SyncPollEvery:   envDuration("SYNC_POLL_EVERY", 10*time.Minute),
 		GitHubToken:     os.Getenv("GITHUB_TOKEN"),
 		GitHubAPIBase:   strings.TrimRight(envOr("GITHUB_API_BASE", "https://api.github.com"), "/"),
 		TurnstileSecret:    os.Getenv("TURNSTILE_SECRET"),
@@ -50,6 +57,7 @@ func Load() Config {
 		ResendAPIKey:       strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
 		ResendFrom:         envOr("RESEND_FROM", "onboarding@resend.dev"),
 		AdminEmails:        parseEmailList(os.Getenv("ADMIN_EMAILS")),
+		AdminNotifyEmails:  parseEmailList(os.Getenv("ADMIN_NOTIFY_EMAIL")),
 		AdminSessionSecret: envOr("ADMIN_SESSION_SECRET", envOr("IP_HASH_SALT", "bloodpkg-dev-admin-secret")),
 	}
 }
@@ -108,4 +116,14 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return d
+}
+
+func clampInt(v, minVal, maxVal int) int {
+	if v < minVal {
+		return minVal
+	}
+	if v > maxVal {
+		return maxVal
+	}
+	return v
 }

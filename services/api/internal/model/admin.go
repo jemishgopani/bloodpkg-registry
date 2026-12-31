@@ -44,9 +44,19 @@ type AdminSyncIssue struct {
 	Subpath             string     `json:"subpath"`
 	LastHTTPStatus      int        `json:"last_http_status"`
 	ConsecutiveFailures int        `json:"consecutive_failures"`
+	LastSyncStatus      string     `json:"last_sync_status"`
+	LastCheckedAt       *time.Time `json:"last_checked_at,omitempty"`
 	LastError           string     `json:"last_error"`
 	NextSyncAt          *time.Time `json:"next_sync_at,omitempty"`
 	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+type AdminSyncSummary struct {
+	OK        int `json:"ok"`
+	Unchanged int `json:"unchanged"`
+	Error     int `json:"error"`
+	Missing   int `json:"missing"`
+	Pending   int `json:"pending"`
 }
 
 type AdminParseFailure struct {
@@ -70,6 +80,7 @@ type AdminTagMutation struct {
 }
 
 type AdminSyncHealth struct {
+	Summary         AdminSyncSummary    `json:"summary"`
 	SyncFailures    []AdminSyncIssue    `json:"sync_failures"`
 	ParseFailures   []AdminParseFailure `json:"parse_failures"`
 	RecentMutations []AdminTagMutation  `json:"recent_mutations"`
@@ -118,6 +129,10 @@ type AdminSyncState struct {
 	ETag                string     `json:"etag"`
 	LastHTTPStatus      int        `json:"last_http_status"`
 	ConsecutiveFailures int        `json:"consecutive_failures"`
+	LastCheckedAt       *time.Time `json:"last_checked_at,omitempty"`
+	LastChangedAt       *time.Time `json:"last_changed_at,omitempty"`
+	LastCommitSHA       string     `json:"last_commit_sha"`
+	LastSyncStatus      string     `json:"last_sync_status"`
 	NextSyncAt          *time.Time `json:"next_sync_at,omitempty"`
 	LastError           string     `json:"last_error"`
 	UpdatedAt           *time.Time `json:"updated_at,omitempty"`

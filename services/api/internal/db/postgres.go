@@ -193,8 +193,10 @@ func (s *PostgresStore) GetPackageByCoord(ctx context.Context, coord string) (mo
 			p.default_branch, p.topics, p.stars, p.forks, p.open_issues,
 			p.repo_created_at, p.last_commit_at, p.is_archived, p.is_official,
 			p.latest_version_id, p.latest_caps_mode, p.latest_has_ffi, p.trust_flags,
-			p.discovery_source, p.readme_markdown, p.readme_path, p.last_synced_at
+			p.discovery_source, p.readme_markdown, p.readme_path, p.last_synced_at,
+			ss.last_checked_at
 		FROM packages p
+		LEFT JOIN sync_state ss ON ss.package_id = p.id
 		WHERE p.canonical_coord = $1 AND NOT p.is_hidden
 	`, coord).Scan(
 		&d.ID, &d.CanonicalCoord, &d.SourceHost, &d.Owner, &d.Repo, &d.Subpath,
@@ -203,6 +205,7 @@ func (s *PostgresStore) GetPackageByCoord(ctx context.Context, coord string) (mo
 		&d.RepoCreatedAt, &d.LastCommitAt, &d.IsArchived, &d.IsOfficial,
 		&latestVerID, &capsModeStr, &d.LatestHasFFI, &flagsRaw,
 		&d.DiscoverySource, &d.ReadmeMarkdown, &d.ReadmePath, &d.LastSyncedAt,
+		&d.LastCheckedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.PackageDetail{}, ErrNotFound
@@ -749,16 +752,30 @@ func (s *PostgresStore) UpsertPackageSnapshot(ctx context.Context, snap model.Pa
 	}
 
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO sync_state (package_id, etag, last_http_status, consecutive_failures, next_sync_at, last_error, updated_at)
-		VALUES ($1, $2, $3, 0, $4, '', $5)
+		INSERT INTO sync_state (
+			package_id, etag, last_http_status, consecutive_failures,
+			next_sync_at, last_error, last_checked_at, last_changed_at,
+			last_commit_sha, last_sync_status, updated_at
+		)
+		VALUES ($1, $2, $3, 0, $4, '', $5, $5, $6, 'ok', $5)
 		ON CONFLICT (package_id) DO UPDATE SET
 			etag = CASE WHEN EXCLUDED.etag <> '' THEN EXCLUDED.etag ELSE sync_state.etag END,
 			last_http_status = EXCLUDED.last_http_status,
 			consecutive_failures = 0,
 			next_sync_at = EXCLUDED.next_sync_at,
 			last_error = '',
+			last_checked_at = EXCLUDED.last_checked_at,
+			last_changed_at = EXCLUDED.last_changed_at,
+			last_commit_sha = CASE WHEN EXCLUDED.last_commit_sha <> '' THEN EXCLUDED.last_commit_sha ELSE sync_state.last_commit_sha END,
+			last_sync_status = 'ok',
 			updated_at = EXCLUDED.updated_at
-	`, pkgID, snap.ETag, snap.HTTPStatus, now.Add(6*time.Hour), now); err != nil {
+	`, pkgID, snap.ETag, snap.HTTPStatus, now.Add(6*time.Hour), now, v.ResolvedCommitSHA); err != nil {
+		return false, err
+	}
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE packages SET is_unavailable = FALSE, unavailable_reason = '' WHERE id = $1
+	`, pkgID); err != nil {
 		return false, err
 	}
 
@@ -766,17 +783,28 @@ func (s *PostgresStore) UpsertPackageSnapshot(ctx context.Context, snap model.Pa
 }
 
 func (s *PostgresStore) ListDueSyncCoords(ctx context.Context, limit int) ([]SyncTarget, error) {
+	return s.ListDueSyncTargets(ctx, limit, false)
+}
+
+func (s *PostgresStore) ListDueSyncTargets(ctx context.Context, limit int, force bool) ([]SyncTarget, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT p.owner, p.repo, p.subpath, coalesce(ss.etag, '')
+	where := "WHERE NOT p.is_hidden AND (ss.last_checked_at IS NULL OR ss.next_sync_at IS NULL OR ss.next_sync_at <= NOW())"
+	if force {
+		where = "WHERE NOT p.is_hidden"
+	}
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
+		SELECT p.id, p.canonical_coord, p.owner, p.repo, p.subpath,
+		       coalesce(ss.etag, ''), coalesce(v.resolved_commit_sha, ''),
+		       coalesce(p.default_branch, 'main'), coalesce(p.discovery_source, 'scheduled_sync')
 		FROM packages p
 		LEFT JOIN sync_state ss ON ss.package_id = p.id
-		WHERE NOT p.is_hidden AND (ss.next_sync_at IS NULL OR ss.next_sync_at <= NOW())
-		ORDER BY coalesce(ss.next_sync_at, 'epoch'::timestamptz) ASC
+		LEFT JOIN versions v ON v.id = p.latest_version_id
+		%s
+		ORDER BY (ss.last_checked_at IS NOT NULL) ASC, coalesce(ss.last_checked_at, 'epoch'::timestamptz) ASC, p.canonical_coord ASC
 		LIMIT $1
-	`, limit)
+	`, where), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -784,11 +812,88 @@ func (s *PostgresStore) ListDueSyncCoords(ctx context.Context, limit int) ([]Syn
 	var out []SyncTarget
 	for rows.Next() {
 		var t SyncTarget
-		if err := rows.Scan(&t.Owner, &t.Repo, &t.Subpath, &t.ETag); err == nil {
+		if err := rows.Scan(
+			&t.PackageID, &t.CanonicalCoord, &t.Owner, &t.Repo, &t.Subpath,
+			&t.ETag, &t.LatestSHA, &t.DefaultBranch, &t.DiscoverySource,
+		); err == nil {
 			out = append(out, t)
 		}
 	}
 	return out, nil
+}
+
+func (s *PostgresStore) GetSyncTargetByCoord(ctx context.Context, coord string) (SyncTarget, error) {
+	var t SyncTarget
+	err := s.pool.QueryRow(ctx, `
+		SELECT p.id, p.canonical_coord, p.owner, p.repo, p.subpath,
+		       coalesce(ss.etag, ''), coalesce(v.resolved_commit_sha, ''),
+		       coalesce(p.default_branch, 'main'), coalesce(p.discovery_source, 'scheduled_sync')
+		FROM packages p
+		LEFT JOIN sync_state ss ON ss.package_id = p.id
+		LEFT JOIN versions v ON v.id = p.latest_version_id
+		WHERE p.canonical_coord = $1
+	`, coord).Scan(
+		&t.PackageID, &t.CanonicalCoord, &t.Owner, &t.Repo, &t.Subpath,
+		&t.ETag, &t.LatestSHA, &t.DefaultBranch, &t.DiscoverySource,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SyncTarget{}, ErrNotFound
+	}
+	return t, err
+}
+
+func (s *PostgresStore) RecordSyncOutcome(ctx context.Context, out SyncOutcome) error {
+	now := time.Now().UTC()
+	next := out.NextSyncAt
+	if next.IsZero() {
+		next = now.Add(6 * time.Hour)
+	}
+	isFailure := out.Status == "error" || out.Status == "missing"
+	var changedAt any
+	if out.Changed {
+		changedAt = now
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO sync_state (
+			package_id, etag, last_http_status, consecutive_failures,
+			next_sync_at, last_error, last_checked_at, last_changed_at,
+			last_commit_sha, last_sync_status, updated_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $7)
+		ON CONFLICT (package_id) DO UPDATE SET
+			etag = CASE WHEN EXCLUDED.etag <> '' THEN EXCLUDED.etag ELSE sync_state.etag END,
+			last_http_status = CASE WHEN EXCLUDED.last_http_status > 0 THEN EXCLUDED.last_http_status ELSE sync_state.last_http_status END,
+			consecutive_failures = CASE WHEN $11 THEN sync_state.consecutive_failures + 1 ELSE 0 END,
+			next_sync_at = EXCLUDED.next_sync_at,
+			last_error = CASE WHEN $11 THEN EXCLUDED.last_error ELSE '' END,
+			last_checked_at = EXCLUDED.last_checked_at,
+			last_changed_at = CASE WHEN $8::timestamptz IS NOT NULL THEN $8::timestamptz ELSE sync_state.last_changed_at END,
+			last_commit_sha = CASE WHEN EXCLUDED.last_commit_sha <> '' THEN EXCLUDED.last_commit_sha ELSE sync_state.last_commit_sha END,
+			last_sync_status = EXCLUDED.last_sync_status,
+			updated_at = EXCLUDED.updated_at
+	`, out.PackageID, out.ETag, out.HTTPStatus, boolToInt(isFailure), next, out.ErrorMsg, now, changedAt, out.CommitSHA, out.Status, isFailure); err != nil {
+		return err
+	}
+
+	// Mark unavailability softly without overwriting admin is_hidden.
+	switch out.Status {
+	case "missing":
+		_, _ = s.pool.Exec(ctx, `
+			UPDATE packages SET is_unavailable = TRUE, unavailable_reason = $2 WHERE id = $1
+		`, out.PackageID, out.ErrorMsg)
+	case "ok", "unchanged":
+		_, _ = s.pool.Exec(ctx, `
+			UPDATE packages SET is_unavailable = FALSE, unavailable_reason = '' WHERE id = $1
+		`, out.PackageID)
+	}
+	return nil
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func (s *PostgresStore) MarkSubmissionStatus(ctx context.Context, id, status, errMsg string) error {

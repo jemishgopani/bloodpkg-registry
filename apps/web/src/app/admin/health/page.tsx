@@ -24,6 +24,7 @@ export default async function AdminSyncHealthPage() {
         <SyncHealthClient
           initial={
             data ?? {
+              summary: { ok: 0, unchanged: 0, error: 0, missing: 0, pending: 0 },
               sync_failures: [],
               parse_failures: [],
               recent_mutations: [],

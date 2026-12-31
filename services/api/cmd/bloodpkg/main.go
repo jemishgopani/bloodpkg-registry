@@ -80,6 +80,39 @@ func main() {
 			runner.DrainOnce(ctx, 1)
 			logger.Info("enqueued awesome-blood repositories for worker sync")
 		}
+	case "sync":
+		fs := flag.NewFlagSet("sync", flag.ExitOnError)
+		limit := fs.Int("limit", cfg.SyncBatchSize, "max packages to check")
+		coord := fs.String("coordinate", "", "single canonical coordinate to sync (e.g. github:owner/repo or github:owner/repo//subpath)")
+		force := fs.Bool("force", false, "force manifest re-fetch even if commit SHA is unchanged")
+		_ = fs.Parse(args)
+		pool := mustPool(cfg)
+		defer pool.Close()
+		if err := db.Migrate(context.Background(), pool); err != nil {
+			fatal(logger, "migrate failed", err)
+		}
+		st := db.NewPostgresStore(pool)
+		prov := source.NewGitHubProvider(cfg.GitHubAPIBase, cfg.GitHubToken)
+		runner := jobs.NewRunner(st, prov, logger, "sync-cli")
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		rep, err := runner.SyncBatch(ctx, jobs.SyncOptions{
+			Limit:      *limit,
+			Coordinate: *coord,
+			Force:      *force,
+			Interval:   cfg.SyncInterval,
+		})
+		if err != nil {
+			fatal(logger, "sync failed", err)
+		}
+		logger.Info("sync complete",
+			"checked", rep.Checked,
+			"updated", rep.Updated,
+			"unchanged", rep.Unchanged,
+			"missing", rep.Missing,
+			"errors", rep.Errors,
+			"rate_limited", rep.RateLimited,
+		)
 	case "crawl":
 		pool := mustPool(cfg)
 		defer pool.Close()
@@ -127,6 +160,9 @@ func main() {
 		if cfg.WorkerEnabled {
 			runner := jobs.NewRunner(st, prov, logger, "api-embedded").WithMailer(mailClient, cfg.PublicBaseURL)
 			go runner.Start(ctx, cfg.WorkerPollEvery)
+			if cfg.SyncEnabled {
+				go runner.StartAutoSync(ctx, cfg.SyncPollEvery, cfg.SyncBatchSize, cfg.SyncInterval)
+			}
 		}
 
 		srv := &http.Server{
@@ -179,5 +215,5 @@ func fatal(logger *slog.Logger, msg string, err error) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bloodpkg <serve|migrate|seed|crawl|reparse|parse-file>")
+	fmt.Fprintln(os.Stderr, "usage: bloodpkg <serve|migrate|seed|sync|crawl|reparse|parse-file>")
 }

@@ -55,6 +55,33 @@ export function SyncHealthClient({ initial }: { initial: AdminSyncHealth }) {
 
   return (
     <div className="stack-lg">
+      <section className="stats-strip" aria-label="Sync status counts">
+        <div className="stat-item">
+          <div className="stat-value">{health.summary?.ok ?? 0}</div>
+          <div className="stat-label">updated (ok)</div>
+        </div>
+        <div className="stat-item">
+          <div className="stat-value">{health.summary?.unchanged ?? 0}</div>
+          <div className="stat-label">unchanged</div>
+        </div>
+        <div className="stat-item">
+          <div className="stat-value" style={{ color: (health.summary?.error ?? 0) > 0 ? "var(--bp-warn)" : undefined }}>
+            {health.summary?.error ?? 0}
+          </div>
+          <div className="stat-label">errors</div>
+        </div>
+        <div className="stat-item">
+          <div className="stat-value" style={{ color: (health.summary?.missing ?? 0) > 0 ? "var(--bp-red)" : undefined }}>
+            {health.summary?.missing ?? 0}
+          </div>
+          <div className="stat-label">missing</div>
+        </div>
+        <div className="stat-item">
+          <div className="stat-value">{health.summary?.pending ?? 0}</div>
+          <div className="stat-label">pending</div>
+        </div>
+      </section>
+
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
         <div className="tablist" role="tablist" aria-label="Sync health category" style={{ marginBlockEnd: 0, flex: "1 1 auto" }}>
           <button type="button" role="tab" aria-selected={tab === "sync"} className="tab-btn" onClick={() => setTab("sync")}>
@@ -106,7 +133,9 @@ export function SyncHealthClient({ initial }: { initial: AdminSyncHealth }) {
                       <div className="small dim mono" style={{ fontWeight: 400 }}>{it.canonical_coord}</div>
                     </th>
                     <td data-label="failures">
-                      <span className="bp-stamp bp-stamp-warn">{it.consecutive_failures}×</span>
+                      <span className={it.last_sync_status === "missing" ? "bp-stamp bp-stamp-high" : "bp-stamp bp-stamp-warn"}>
+                        {it.last_sync_status || "error"} · {it.consecutive_failures}×
+                      </span>
                     </td>
                     <td data-label="http" className="mono muted">{it.last_http_status || "—"}</td>
                     <td data-label="last error" className="small" style={{ color: "var(--bp-warn)" }}>

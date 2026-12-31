@@ -117,6 +117,32 @@ pnpm dev
 make test
 ```
 
+## Automatic Package Re-Sync
+
+The Go API server runs an embedded auto-sync scheduler alongside the job worker (when `WORKER_ENABLED=true` and `SYNC_ENABLED=true`). Sync only reads public Git metadata and `package.blood` manifests — it never hosts packages, executes code, or overwrites admin `is_hidden` visibility.
+
+- Unchanged commit SHAs skip manifest/README fetching and only update `last_checked_at`.
+- Changed SHAs re-parse `package.blood`, update `caps`, native `ffi`, dependencies, ref/tag, and commit SHA, and record tag mutations.
+- Missing repositories/manifests are marked `last_sync_status='missing'` (`is_unavailable=true`) without deleting historical versions.
+- Rate limits pause the batch cleanly with backoff; one failing repository never aborts the batch.
+
+Manual sync command:
+
+```bash
+cd services/api
+go run ./cmd/bloodpkg sync --limit 20
+go run ./cmd/bloodpkg sync --coordinate github:anomalyco/blood//pkg/abi --force
+```
+
+Sync environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `SYNC_ENABLED` | `true` | Enable scheduled background re-sync inside `serve` |
+| `SYNC_INTERVAL` | `6h` | Minimum interval before re-checking a package |
+| `SYNC_BATCH_SIZE` | `10` | Packages checked per scheduled batch (`1–100`) |
+| `SYNC_POLL_EVERY` | `10m` | How often the worker wakes to check due packages |
+
 ---
 
 ## Contributing

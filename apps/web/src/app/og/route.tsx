@@ -175,7 +175,7 @@ export async function GET(req: NextRequest) {
             BLOODPKG
           </div>
           <div style={{ fontSize: "34px", lineHeight: 1.35, color: "#eceae6", maxWidth: "920px" }}>
-            Package index for the Blood programming language — inspect package.blood, caps, native FFI, and commit SHA provenance.
+            Package index for the Blood programming language - inspect package.blood, caps, native FFI, and commit SHA provenance.
           </div>
         </div>
 

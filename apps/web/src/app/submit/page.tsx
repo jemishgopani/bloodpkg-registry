@@ -4,7 +4,7 @@ import { SubmitForm } from "@/components/SubmitForm";
 import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Submit a package — bloodpkg",
+  title: "Submit a package - bloodpkg",
   description:
     "Submit a public GitHub repository or monorepo subpath containing package.blood to be queued for indexing on bloodpkg.",
   path: "/submit",

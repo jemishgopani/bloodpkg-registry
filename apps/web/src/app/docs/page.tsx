@@ -3,9 +3,9 @@ import Link from "next/link";
 import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Docs & API — bloodpkg",
+  title: "Docs & API - bloodpkg",
   description:
-    "How bloodpkg indexes Blood packages from Git repositories, interprets caps and native FFI metadata, serves the /v1 JSON API, and handles takedown requests.",
+    "How bloodpkg indexes Blood packages, interprets caps and FFI, and serves the public API.",
   path: "/docs",
 });
 
@@ -20,6 +20,9 @@ export default function DocsPage() {
           </p>
           <Link href="/packages" className="bp-rail-link">
             browse index ↗
+          </Link>
+          <Link href="/agents" className="bp-rail-link">
+            agents &amp; mcp ↗
           </Link>
         </div>
         <div className="stack">
@@ -44,18 +47,18 @@ export default function DocsPage() {
         </div>
         <div className="stack">
           <div className="note-line note-ok">
-            <strong><Link href="/packages?caps_mode=empty_restricted&ffi=false" className="bp-text-link">caps: [] (pure)</Link></strong> — declares no direct blood host capabilities.
+            <strong><Link href="/packages?caps_mode=empty_restricted&ffi=false" className="bp-text-link">caps: [] (pure)</Link></strong> - declares no direct blood host capabilities.
           </div>
           <div className="note-line note-warn">
-            <strong><Link href="/packages?caps_mode=omitted_all_local_none_fetched" className="bp-text-link">caps omitted</Link></strong> — allows <em>all</em> host capabilities when run locally and <em>none</em>{" "}
+            <strong><Link href="/packages?caps_mode=omitted_all_local_none_fetched" className="bp-text-link">caps omitted</Link></strong> - allows <em>all</em> host capabilities when run locally and <em>none</em>{" "}
             when fetched as a dependency. never treated as equivalent to <code>caps: []</code>.
           </div>
           <div className="note-line note-high">
-            <strong><Link href="/packages?ffi=true" className="bp-text-link">native ffi</Link></strong> — <code>ffi: .Some {"{ ... }"}</code> compiles c / obj-c / win32 code outside
+            <strong><Link href="/packages?ffi=true" className="bp-text-link">native ffi</Link></strong> - <code>ffi: .Some {"{ ... }"}</code> compiles c / obj-c / win32 code outside
             blood&apos;s capability sandbox. flagged loudly when paired with <code>caps: []</code>.
           </div>
           <div className="note-line note-high">
-            <strong>tag mutations</strong> — git tags are mutable. whenever a previously indexed tag resolves to a
+            <strong>tag mutations</strong> - git tags are mutable. whenever a previously indexed tag resolves to a
             different commit sha, it is logged and flagged.
           </div>
         </div>
@@ -70,10 +73,12 @@ export default function DocsPage() {
         </div>
         <div className="stack small mono">
           {/* Raw text/JSON API route handlers intentionally use native anchors rather than RSC navigation. */}
-          <div><a href="/llms.txt" className="bp-text-link">GET /llms.txt ↗</a> <span className="dim">— agent-ready summary</span></div>
-          <div><a href="/feed.xml" className="bp-text-link">GET /feed.xml ↗</a> <span className="dim">— Atom feed (recently updated packages)</span></div>
-          <div><a href="/security/feed.xml" className="bp-text-link">GET /security/feed.xml ↗</a> <span className="dim">— Atom watchfeed (tag mutations)</span></div>
-          <div><a href="/v1/index.json" className="bp-text-link">GET /v1/index.json ↗</a> <span className="dim">— compact catalog snapshot</span></div>
+          <div><a href="/llms.txt" className="bp-text-link">GET /llms.txt ↗</a> <span className="dim">- agent-ready summary</span></div>
+          <div><Link href="/agents" className="bp-text-link">/agents ↗</Link> <span className="dim">- hosted MCP setup guides (Claude, Cursor, Continue, Windsurf)</span></div>
+          <div><a href="/mcp" className="bp-text-link">POST /mcp ↗</a> <span className="dim">- hosted read-only MCP endpoint (<a href="/mcp/health" className="muted">health</a>)</span></div>
+          <div><a href="/feed.xml" className="bp-text-link">GET /feed.xml ↗</a> <span className="dim">- Atom feed (recently updated packages)</span></div>
+          <div><a href="/security/feed.xml" className="bp-text-link">GET /security/feed.xml ↗</a> <span className="dim">- Atom watchfeed (tag mutations)</span></div>
+          <div><a href="/v1/index.json" className="bp-text-link">GET /v1/index.json ↗</a> <span className="dim">- compact catalog snapshot</span></div>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <div><a href="/v1/stats" className="bp-text-link">GET /v1/stats ↗</a></div>
           <div className="muted">GET /v1/mutations?limit=</div>
@@ -95,12 +100,12 @@ export default function DocsPage() {
         </div>
         <div className="stack">
           <div className="note-line note-warn">
-            <strong>indexed package issues</strong> — use the <strong>report package</strong> button in the moderation
+            <strong>indexed package issues</strong> - use the <strong>report package</strong> button in the moderation
             sidebar on any package page (or <code>POST /v1/reports</code>) for malware, moved tags, broken{" "}
             <code>package.blood</code> parsing, or impersonation.
           </div>
           <div className="note-line note-info">
-            <strong>bloodpkg.com bugs &amp; requests</strong> — open an issue at{" "}
+            <strong>bloodpkg.com bugs &amp; requests</strong> - open an issue at{" "}
             <a
               href="https://github.com/jemishgopani/bloodpkg-registry/issues"
               target="_blank"
@@ -112,7 +117,7 @@ export default function DocsPage() {
             .
           </div>
           <div className="note-line note-high">
-            <strong>security vulnerabilities in bloodpkg.com</strong> — do not post exploit details publicly. submit a
+            <strong>security vulnerabilities in bloodpkg.com</strong> - do not post exploit details publicly. submit a
             private report via{" "}
             <a
               href="https://github.com/jemishgopani/bloodpkg-registry/security/advisories/new"

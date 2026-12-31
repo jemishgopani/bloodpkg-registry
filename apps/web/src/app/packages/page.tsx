@@ -5,9 +5,9 @@ import { fetchPackages } from "@/lib/api";
 import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Blood packages — bloodpkg",
+  title: "Blood packages - bloodpkg",
   description:
-    "Browse and filter indexed Blood packages by declared capabilities (caps), native FFI usage, official or community origin, license, and commit recency.",
+    "Browse Blood packages by caps, native FFI, origin, license, and commit recency.",
   path: "/packages",
 });
 
@@ -62,8 +62,8 @@ export default async function PackagesPage({
         <div className="stack" style={{ gap: "0.45rem" }}>
           <h1 className="bp-heading">PACKAGES</h1>
           <p className="bp-rail-copy">
-            browse blood packages indexed from public git repositories. filter by declared capabilities (
-            <Link href="/docs#security" className="muted">caps</Link>), native ffi usage, and origin, or{" "}
+            provenance-first index keyed by canonical git coordinate. inspect declared{" "}
+            <Link href="/docs#security" className="muted">caps</Link>, native ffi, and commit sha before installing, or{" "}
             <Link href="/submit" className="muted">submit a repository</Link>.
           </p>
           <p className="bp-rail-copy">
@@ -126,7 +126,7 @@ export default async function PackagesPage({
               <option value="stars">stars</option>
               <option value="updated">recently updated</option>
               <option value="newest">newest repos</option>
-              <option value="name">name (a–z)</option>
+              <option value="name">name (a-z)</option>
             </select>
           </div>
           <div style={{ display: "flex", gap: "0.5rem" }}>

@@ -136,6 +136,13 @@ func (f *fakeStore) UpsertPackageSnapshot(context.Context, model.PackageSnapshot
 	return false, nil
 }
 func (f *fakeStore) ListDueSyncCoords(context.Context, int) ([]db.SyncTarget, error) { return nil, nil }
+func (f *fakeStore) ListDueSyncTargets(context.Context, int, bool) ([]db.SyncTarget, error) {
+	return nil, nil
+}
+func (f *fakeStore) GetSyncTargetByCoord(context.Context, string) (db.SyncTarget, error) {
+	return db.SyncTarget{}, db.ErrNotFound
+}
+func (f *fakeStore) RecordSyncOutcome(context.Context, db.SyncOutcome) error { return nil }
 func (f *fakeStore) MarkSubmissionStatus(context.Context, string, string, string) error {
 	return nil
 }
@@ -171,6 +178,9 @@ func (m *fakeMailer) SendReportAlert(context.Context, []string, mailer.ReportAle
 }
 func (m *fakeMailer) SendSubmissionDecision(context.Context, mailer.SubmissionDecision) (string, error) {
 	return "dec-123", nil
+}
+func (m *fakeMailer) SendAdminSubmissionAlert(context.Context, []string, mailer.AdminSubmissionAlert) (string, error) {
+	return "sub-alert-123", nil
 }
 
 func testHandler() (http.Handler, *fakeStore) {
